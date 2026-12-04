@@ -18,15 +18,15 @@
 
 	<!-- cart + consumption -->
 	<div class="col-md-5">
-		<div class="x_panel">
-			<div class="x_title"><h2 style="font-size:16px;">Nuevo pedido</h2><div class="clearfix"></div></div>
+		<div class="x_panel" id="order-panel">
+			<div class="x_title"><h2 style="font-size:16px;">Nuevo pedido</h2><button type="button" class="btn btn-default pull-right" id="sheet-close" aria-label="Cerrar pedido"><i class="fa fa-times"></i></button><div class="clearfix"></div></div>
 			<?php if( count($open_bills) > 1 ) : ?>
 			<div class="form-group"><label for="cart-bill">Cargar a la cuenta</label>
 				<select id="cart-bill" class="form-control">
 					<?php foreach( $open_bills as $ob ) : ?><option value="<?php echo (int) $ob->id_bill; ?>"><?php echo htmlspecialchars($ob->label); ?></option><?php endforeach; ?>
 				</select></div>
 			<?php endif; ?>
-			<div id="cart"><p class="text-muted" id="cart-empty">Toque un producto para agregarlo.</p></div>
+			<div id="cart"><p class="text-muted">Toque un producto para agregarlo.</p></div>
 			<button type="button" class="btn btn-success btn-block btn-lg" id="btn-send" disabled><i class="fa fa-cutlery"></i> Enviar a cocina</button>
 		</div>
 
@@ -72,10 +72,46 @@
 	</div>
 </div>
 
+<!-- phones/tablets: order bar over the bottom nav; tapping it slides #order-panel up -->
+<div id="sheet-backdrop"></div>
+<button type="button" id="cart-bar" class="hidden-print">
+	<span class="cb-text"><span id="cb-last" aria-live="polite"></span><span id="cb-sum"></span></span>
+	<span class="cb-open">Ver pedido <i class="fa fa-chevron-up"></i></span>
+</button>
+
 <style>
 	.menu-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
-	.menu-item{ background:#fff; border:1px solid #d5dde5; border-radius:6px; padding:10px 8px; text-align:center; cursor:pointer; min-height:78px; user-select:none; }
-	.menu-item:active{ background:#e8f7f3; }
+	.menu-item{ position:relative; background:#fff; border:1px solid #d5dde5; border-radius:6px; padding:10px 8px; text-align:center; cursor:pointer; min-height:78px; user-select:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent; transition:transform .1s; }
+	.menu-item:active{ background:#e8f7f3; transform:scale(.95); }
+	.menu-item.disabled:active{ background:#fff; transform:none; }
+	.menu-item.picked{ border-color:#1ABB9C; box-shadow:0 0 0 1px #1ABB9C; }
+	.menu-item.tapped{ animation:mi-tap .45s ease-out; }
+	@keyframes mi-tap{ 0%{ transform:scale(.92); background:#1ABB9C; } 50%{ transform:scale(1.05); background:#b9ebe0; } 100%{ transform:scale(1); background:#fff; } }
+	.mi-badge{ position:absolute; top:-6px; right:-4px; min-width:26px; height:26px; line-height:22px; padding:0 6px; border-radius:13px; border:2px solid #fff; background:#E74C3C; color:#fff; font-weight:700; font-size:13px; }
+	.mi-badge.bump{ animation:mi-bump .4s ease-out; }
+	@keyframes mi-bump{ 0%{ transform:scale(.6); } 55%{ transform:scale(1.5); } 100%{ transform:scale(1); } }
+	#cart-bar, #sheet-backdrop, #sheet-close{ display:none; }
+	@media (max-width:991px){
+		body.has-cart .right_col{ padding-bottom:calc(150px + env(safe-area-inset-bottom)) !important; }
+		body.has-cart #cart-bar{ display:flex; }
+		#cart-bar{ position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:1029; align-items:center; justify-content:space-between; gap:10px; min-height:60px; padding:8px 14px; border:0; background:#168f77; color:#fff; text-align:left; box-shadow:0 -2px 8px rgba(0,0,0,.25); }
+		#cart-bar.warn{ background:#c0640a; }
+		#cart-bar.flash{ animation:cb-flash .45s ease-out; }
+		.cb-text{ min-width:0; flex:1 1 auto; }
+		#cb-last, #cb-sum{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+		#cb-last{ font-size:15px; font-weight:700; }
+		#cb-sum{ font-size:13px; }
+		.cb-open{ flex:0 0 auto; font-weight:700; }
+		#order-panel{ position:fixed; left:0; right:0; bottom:0; top:8%; z-index:1042; margin:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; border-radius:14px 14px 0 0; transform:translateY(105%); visibility:hidden; transition:transform .22s ease-out, visibility 0s linear .22s; }
+		body.sheet-open #order-panel{ transform:none; visibility:visible; transition:transform .22s ease-out; }
+		body.sheet-open{ overflow:hidden; }
+		body.sheet-open #sheet-backdrop{ display:block; position:fixed; top:0; right:0; bottom:0; left:0; z-index:1041; background:rgba(0,0,0,.5); }
+		#order-panel .x_title h2{ line-height:44px; margin:0; }
+		#order-panel #sheet-close{ display:inline-block; margin:0; }
+		#order-panel #cart{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+		#order-panel #btn-send{ flex:0 0 auto; margin:8px 0 0; }
+	}
+	@keyframes cb-flash{ 0%{ filter:brightness(1.6); } 100%{ filter:brightness(1); } }
 	.menu-item.disabled{ opacity:.45; cursor:not-allowed; }
 	.menu-item .mi-name{ font-weight:600; line-height:1.2; }
 	.menu-item .mi-price{ color:#1ABB9C; font-weight:700; }
@@ -159,7 +195,36 @@
 			n++;
 		});
 		if( !n ){ $g.html('<p class="text-muted">Sin resultados.</p>'); }
+		renderBadges();
 	}
+
+	/* ---- picking feedback: units per tile, order bar and slide-up cart ---- */
+	function unitsOf(id){ var n = 0; $.each(cart, function(_, l){ if( l.id === id ){ n += l.qty; } }); return n; }
+	function replay($el, cls){ if( $el.length ){ $el.removeClass(cls); void $el[0].offsetWidth; $el.addClass(cls); } }
+	function renderBadges(){
+		$('#m-grid .menu-item').each(function(){
+			var $t = $(this), n = unitsOf(parseInt($t.attr('data-id'), 10)), $b = $t.children('.mi-badge');
+			$t.toggleClass('picked', n > 0);
+			if( !n ){ $b.remove(); return; }
+			if( !$b.length ){ $b = $('<span class="mi-badge"></span>').appendTo($t); }
+			$b.text(n);
+		});
+	}
+	var lastAdded = null; // product id named in the order bar
+	function renderBar(blocked){
+		var units = 0, total = 0;
+		$.each(cart, function(_, l){ units += l.qty; total += l.qty * l.price; });
+		$('body').toggleClass('has-cart', cart.length > 0);
+		if( !cart.length ){ lastAdded = null; closeSheet(); return; }
+		var n = lastAdded === null ? 0 : unitsOf(lastAdded);
+		$('#cart-bar').toggleClass('warn', blocked);
+		$('#cb-last').text(blocked ? 'Faltan ingredientes' : (n ? '✓ ' + prod(lastAdded).name + ' (' + n + ')' : 'Nuevo pedido'));
+		$('#cb-sum').text(units + (units === 1 ? ' producto · ' : ' productos · ') + money(total));
+	}
+	function closeSheet(){ $('body').removeClass('sheet-open'); }
+	$('#cart-bar').on('click', function(){ $(this).blur(); $('body').addClass('sheet-open'); });
+	$('#sheet-close, #sheet-backdrop').on('click', closeSheet);
+	$(document).on('keydown', function(e){ if( e.which === 27 ){ closeSheet(); } });
 
 	$('#m-cats').on('click', 'button', function(){ catFilter = parseInt($(this).attr('data-cat'), 10); renderCats(); renderMenu(); });
 	$('#m-search').on('input', renderMenu);
@@ -175,7 +240,12 @@
 			if( added ){ cart.pop(); } else { line.qty--; }
 			notify('error', 'No hay más stock de ' + p.name); return;
 		}
+		lastAdded = p.id;
 		renderCart();
+		replay($(this), 'tapped');
+		replay($(this).children('.mi-badge'), 'bump');
+		replay($('#cart-bar'), 'flash');
+		if( navigator.vibrate ){ navigator.vibrate(30); }
 	});
 
 	/* ---- cart ---- */
@@ -195,7 +265,10 @@
 				'</div>');
 			$c.find('.cart-line[data-i="' + i + '"] .js-course').val(l.course);
 		});
-		$('#btn-send').prop('disabled', !cart.length || cart.some(function(l){ return l.stocked && !fitsLines(prod(l.id), linesOf(prod(l.id))); }));
+		var blocked = cart.some(function(l){ return l.stocked && !fitsLines(prod(l.id), linesOf(prod(l.id))); });
+		$('#btn-send').prop('disabled', !cart.length || blocked);
+		renderBadges();
+		renderBar(blocked);
 	}
 
 	function modChips(l){
