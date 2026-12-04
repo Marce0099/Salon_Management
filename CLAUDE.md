@@ -153,7 +153,9 @@ Informational only (never touches `products.stock`). Super registers storages at
 
 ### Framework
 
-`ci_sessions` — CodeIgniter DB sessions.
+`ci_sessions` — CodeIgniter DB sessions (login state `id_admin`/`admin_name`/`role`, flash `view_data`, form token `tk`).
+
+**Sessions** (check with `TEST_USER`/`TEST_PASS` set: `php tools/test_sessions.php`, needs Apache + MySQL). Idle limit 12 h (`sess_expiration`), renewed on every request and enforced on read. **Keep `sess_match_ip = FALSE`**: the table is keyed by id alone, so a cookie seen from a second address (`::1` vs `127.0.0.1`, a phone changing IP) crashed every request with "Duplicate entry for key PRIMARY". No periodic id rotation (`sess_time_to_update = 0`; `CI_Session::sess_regenerate` in `system/` does not change the id anyway): `Login::check` calls `session_regenerate_id(TRUE)`, logout destroys the row. App-level driver `application/libraries/Session/drivers/MY_Session_database_driver.php` drops malformed cookies (they reach SQL and a VARCHAR(40) key), fixes the CI 3.0.0 lost-session-after-regenerate bug and the idle limit. `Admin_Controller` re-reads the account on every request (deactivated = out, role change immediate); without a login, AJAX gets **401 JSON** (`footer.php` sends the page to `/login`), pages are redirected.
 
 ## Reports (stage 8)
 
