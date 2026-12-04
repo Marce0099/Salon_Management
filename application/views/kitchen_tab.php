@@ -221,8 +221,27 @@
 		$('#cb-last').text(blocked ? 'Faltan ingredientes' : (n ? '✓ ' + prod(lastAdded).name + ' (' + n + ')' : 'Nuevo pedido'));
 		$('#cb-sum').text(units + (units === 1 ? ' producto · ' : ' productos · ') + money(total));
 	}
-	function closeSheet(){ $('body').removeClass('sheet-open'); }
-	$('#cart-bar').on('click', function(){ $(this).blur(); $('body').addClass('sheet-open'); });
+	/* the open cart owns one history entry, so the phone's back button closes it instead of leaving the page (and losing the order) */
+	function inSheetEntry(){ return !!(history.state && history.state.sheet); }
+	function openSheet(){
+		if( $('body').hasClass('sheet-open') ){ return; }
+		if( !inSheetEntry() ){ history.pushState({ sheet: 1 }, ''); }
+		$('body').addClass('sheet-open');
+	}
+	function closeSheet(){
+		if( !$('body').hasClass('sheet-open') ){ return; }
+		$('body').removeClass('sheet-open');
+		if( inSheetEntry() ){ history.back(); }
+	}
+	/* drop the cart's history entry before reloading, so "back" afterwards leaves the page at the first press */
+	function reloadPage(){
+		if( !inSheetEntry() ){ location.reload(); return; }
+		$(window).one('popstate', function(){ location.reload(); });
+		history.back();
+	}
+	if( inSheetEntry() ){ history.replaceState(null, ''); } // page reloaded by hand with the cart open
+	$(window).on('popstate', function(){ $('body').toggleClass('sheet-open', inSheetEntry() && cart.length > 0); });
+	$('#cart-bar').on('click', function(){ $(this).blur(); openSheet(); });
 	$('#sheet-close, #sheet-backdrop').on('click', closeSheet);
 	$(document).on('keydown', function(e){ if( e.which === 27 ){ closeSheet(); } });
 
@@ -324,12 +343,12 @@
 		$.post(BASE + 'send', { tk: TK, id_tab: ID_TAB, id_bill: $('#cart-bill').val() || 0, items: JSON.stringify(items) }, function(r){
 			if( r.type === 'success' ){
 				notify(r.printed ? 'success' : 'notice', r.message);
-				setTimeout(function(){ location.reload(); }, 1200);
+				setTimeout(reloadPage, 1200);
 			} else {
 				if( r.availability ){ applyAvailability(r.availability, r.stock); }
 				notify('error', r.message); $b.prop('disabled', false);
 			}
-		}, 'json').fail(function(){ notify('error', 'Respuesta inesperada del servidor; se recargará para evitar duplicados'); setTimeout(function(){ location.reload(); }, 1800); });
+		}, 'json').fail(function(){ notify('error', 'Respuesta inesperada del servidor; se recargará para evitar duplicados'); setTimeout(reloadPage, 1800); });
 	});
 
 	/* A stock rejection (another waiter took the ingredients first) carries fresh availability: update the menu and trim the cart to it. */
