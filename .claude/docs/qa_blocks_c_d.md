@@ -46,7 +46,7 @@ Concurrency rows used a temporary, never-committed harness controller (the form 
 - [x] PASS 390 px iframe: prepare modal readable; ingredient form component table usable (fixed during the audit: modal yield showed "2 ml" because of a thousands separator in `data-yield`; component dropdown widened and table made scrollable).
 
 ### Known observations (not defects of this block)
-- Under parallel `fetch` bursts the app occasionally answers with the login page / a 500 once every ~5 minutes: CodeIgniter's DB session regenerates its id (`sess_time_to_update` = 300 s) while requests are in flight. Only affects automated parallel calls.
+- FIXED 2026-12-03: the occasional login page / 500 under parallel `fetch` bursts. The cause was not id regeneration but `sess_match_ip` (same cookie over `::1` and `127.0.0.1`); it also affected real users. See "Sessions" in `CLAUDE.md` and `tools/test_sessions.php`.
 - "Stock inicial" is logged as an `adjustment`, so it appears in the usage report's "Diferencia de conteo" (pre-existing from Block B).
 
 ## Block D — Modifiers (2026-11-10)

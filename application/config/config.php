@@ -357,10 +357,13 @@ $config['encryption_key'] = app_env('CI_ENCRYPTION_KEY');
 */
 $config['sess_driver'] = 'database';
 $config['sess_cookie_name'] = 'ckcoco2';
-$config['sess_expiration'] = 0;
+$config['sess_expiration'] = 43200; // idle limit: 12 h, renewed on every request
 $config['sess_save_path'] = 'ci_sessions';
-$config['sess_match_ip'] = TRUE;
-$config['sess_time_to_update'] = 300;
+// MUST stay FALSE: ci_sessions is keyed by id alone, so the same cookie from another address (::1 vs 127.0.0.1,
+// a phone changing IP) was not found and then re-inserted: "Duplicate entry for key PRIMARY" on every request
+$config['sess_match_ip'] = FALSE;
+// no periodic id rotation (it races with parallel requests); the id is renewed at login (Login::check)
+$config['sess_time_to_update'] = 0;
 $config['sess_regenerate_destroy'] = FALSE;
 
 /*

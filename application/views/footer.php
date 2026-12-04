@@ -72,6 +72,11 @@
 
         var baseUrl = '<?php echo base_url(); ?>';
 
+        // the login ended (idle limit, logout elsewhere, account disabled): go to the login screen
+        $(document).ajaxError(function(event, xhr){
+            if( xhr.status === 401 ){ window.location.href = baseUrl + 'login'; }
+        });
+
         function refreshLowStockBadge(){
 
             $.getJSON(baseUrl + 'products/lowStockCount', function(data){
