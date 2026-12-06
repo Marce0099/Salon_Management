@@ -18,9 +18,11 @@ class Cash_mdl extends CI_Model{
 	private function windowSql( $col, $cash ){
 
 		$start = $this->db->escape($cash->open_date_time);
-		$end = $cash->close_date_time ? $this->db->escape($cash->close_date_time) : 'NOW()';
+		// closed session: end is EXCLUSIVE, so a sale stamped in the very second of closing/reopening
+		// belongs to the next session only (never counted twice)
+		$endCond = $cash->close_date_time ? "{$col} < ".$this->db->escape($cash->close_date_time) : "{$col} <= NOW()";
 
-		return "({$col} >= {$start} AND {$col} <= {$end})";
+		return "({$col} >= {$start} AND {$endCond})";
 	}
 
 	public function windowOutcomesTotal( $cash ){
