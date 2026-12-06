@@ -208,6 +208,12 @@ class Sales extends Admin_Controller{
 			$dt .= ' '.date('H:i:s');
 			$sale['date_time'] = date('Y-m-d H:i:s', strtotime($dt));
 
+			// a sale must fall inside the open cash session (opened e.g. yesterday 7:00, still open):
+			// a date before its opening (stale page across midnight) or in the future becomes "now"
+			$open_session = $this->cash_mdl->getOpenedCash();
+			if( !$open_session || $sale['date_time'] < $open_session->open_date_time || $sale['date_time'] > date('Y-m-d H:i:s') )
+				$sale['date_time'] = date('Y-m-d H:i:s');
+
 			$exchange = $this->db->get('dollar_exchange')->row();
 			$sale['dollar_ex_buy'] = $exchange->buy_price;
 			$sale['dollar_ex_sell'] = $exchange->sell_price;

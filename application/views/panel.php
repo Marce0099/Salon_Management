@@ -38,7 +38,7 @@
               <div class="kpi-value text-success">Abierta</div>
               <div class="kpi-sub">
                 <?php if( $this->controller->is_super() ) : ?>
-                Ventas hoy: <?php echo $cash_movements['sales_num_total']; ?>
+                Ventas de la caja: <?php echo $cash_movements['sales_num_total']; ?>
                 (C$<?php echo number_format($cash_movements['sales_total_cordobas'],2); ?>)
                 <?php endif; ?>
               </div>
