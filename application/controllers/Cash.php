@@ -231,6 +231,23 @@ class Cash extends Admin_Controller{
 			exit();
 		}
 
+		$this->load->model('floor_mdl');
+		$open_tabs = $this->floor_mdl->openTabTables();
+
+		if( $open_tabs ){
+
+			$labels = array();
+			foreach($open_tabs as $t){ $labels[] = $t['label'] ? $t['label'] : '#'.$t['id_tab']; }
+			$msg = 'No se puede cerrar caja: hay mesas abiertas ('.implode(', ', $labels).'). Libere o cobre las mesas primero.';
+
+			$this->audit->denied('cash.close', 'cash', NULL, array('summary' => 'Cierre de caja rechazado: mesas abiertas', 'after' => array('open_tabs' => $labels)));
+
+			$sess_data['status'] = array( 'message' => $msg, 'class' => 'error' );
+			$this->session->set_userdata('view_data',$sess_data);
+			redirect('floor');
+			exit();
+		}
+
 		if( formSubmited() ){
 
 			$this->form_validation->set_rules('user_cordobas','','required');

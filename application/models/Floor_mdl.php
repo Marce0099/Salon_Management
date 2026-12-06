@@ -191,4 +191,12 @@ class Floor_mdl extends CI_Model{
 
 		return $this->db->where('id_table', (int) $id_table)->where('status', 'open')->count_all_results('tabs') > 0;
 	}
+
+	/** Labels of the tables that still have an open tab (blocks closing the cash). */
+	public function openTabTables(){
+
+		return $this->db->select('t.id_tab, d.label')
+			->from('tabs t')->join('dining_tables d', 'd.id_table = t.id_table', 'left')
+			->where('t.status', 'open')->order_by('d.label')->get()->result_array();
+	}
 }

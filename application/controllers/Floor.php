@@ -61,7 +61,7 @@ class Floor extends Admin_Controller{
 
 	public function index(){
 
-		$this->content_data = array_merge($this->content_data, $this->pageData());
+		$this->content_data = array_merge($this->content_data, load_data($this->session), $this->pageData());
 		$this->renderPanel('floor');
 	}
 
