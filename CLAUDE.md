@@ -145,7 +145,7 @@ Informational only (never touches `products.stock`). Super registers storages at
 
 ### Cash & finance
 
-`cash` (one session per calendar day via generated STORED `open_date` UNIQUE; closing snapshots), `outcomes` (expenses), `bank_account` (transfer targets, per-account buy/sell rates, soft delete), `dollar_exchange` (single row; **sell_price** values every córdoba conversion at sale time), `goals` (monthly targets, admin).
+`cash` (migration 034: a session runs from `open_date_time` until closed, across midnight, and several may exist per day but only ONE open at a time (`GET_LOCK("cash_open")`); sales/outcomes belong to a session by time window `[open_date_time, close_date_time or now]` in `Cash_mdl::getCashMovements`, not by calendar day; closing snapshots), `outcomes` (expenses), `bank_account` (transfer targets, per-account buy/sell rates, soft delete), `dollar_exchange` (single row; **sell_price** values every córdoba conversion at sale time), `goals` (monthly targets, admin).
 
 ### Settings (`settings` key/value; new keys must be seeded by INSERT, `Settings_mdl::save` only UPDATEs)
 

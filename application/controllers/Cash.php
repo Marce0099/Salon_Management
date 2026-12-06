@@ -55,7 +55,7 @@ class Cash extends Admin_Controller{
 
 		foreach( $view_data['historial'] as $h ){
 
-			$h->outcomes = $this->db->query('select sum(quantity) as outcomes from outcomes where date(date_time) = date("'.$h->open_date_time.'")')->row('outcomes');
+			$h->outcomes = $this->cash_mdl->windowOutcomesTotal($h);
 		}
 
 		$this->content_data = array_merge($view_data,$data);
@@ -70,7 +70,7 @@ class Cash extends Admin_Controller{
 		
 		if( !$cash ){
 
-			$message = '<p>No hay caja abierta para el dia actual</p>';
+			$message = '<p>No hay caja abierta</p>';
 
 			$sess_data['status'] = array( 'message' => $message, 'class' => 'warning' );
 			$this->session->set_userdata('view_data',$sess_data);
@@ -93,9 +93,9 @@ class Cash extends Admin_Controller{
 
 	public function open(){
 
-		if( $this->cash_mdl->getDayCash() ){
+		if( $opened = $this->cash_mdl->getOpenedCash() ){
 
-			$sess_data['status'] = array( 'message' => 'Ya existe una caja registrada para el dia actual', 'class' => 'warning' );
+			$sess_data['status'] = array( 'message' => 'Hay una caja abierta desde '.date('d/m/Y H:i', strtotime($opened->open_date_time)).'. Debe cerrarla antes de abrir otra', 'class' => 'warning' );
 
 			$this->session->set_userdata('view_data',$sess_data);
 			redirect($this->home_url());
@@ -172,7 +172,7 @@ class Cash extends Admin_Controller{
 
 		if( !$this->cash_mdl->getOpenedCash() ){
 
-			$sess_data['status'] = array( 'message' => 'No hay caja abierta para el dia actual', 'class' => 'warning' );
+			$sess_data['status'] = array( 'message' => 'No hay caja abierta', 'class' => 'warning' );
 
 			$this->session->set_userdata('view_data',$sess_data);
 			redirect($this->home_url());
@@ -224,7 +224,7 @@ class Cash extends Admin_Controller{
 
 		if( !$this->cash_mdl->getOpenedCash() ){
 
-			$sess_data['status'] = array( 'message' => 'No hay caja abierta para el dia actual', 'class' => 'warning' );
+			$sess_data['status'] = array( 'message' => 'No hay caja abierta', 'class' => 'warning' );
 
 			$this->session->set_userdata('view_data',$sess_data);
 			redirect($this->home_url());
