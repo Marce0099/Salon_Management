@@ -157,6 +157,7 @@ return array(
 	'Providers::delete' => 'administrador',
 	'Providers::order' => 'administrador',
 	'Reports::index' => 'administrador',
+	'Reports::export' => 'administrador',
 	'Returns::index' => 'administrador',
 	'Returns::register' => 'administrador',
 	'Returns::getInvoicesByProvider' => 'administrador',

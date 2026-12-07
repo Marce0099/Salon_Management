@@ -92,6 +92,8 @@ timed('POST /products/searchProducts (name filter)', function() use ($b, &$ua){ 
 timed('GET /sales/historial (2,000 sales)', function() use ($b, &$ua){ return http_req($b, 'GET', '/sales/historial', NULL, $ua); });
 timed('GET /reports (120 days)', function() use ($b, &$ua, $from, $to){ return http_req($b, 'GET', '/reports?from='.$from.'&to='.$to, NULL, $ua); });
 timed('GET /reports (today only)', function() use ($b, &$ua, $to){ return http_req($b, 'GET', '/reports?from='.$to.'&to='.$to, NULL, $ua); });
+timed('GET /reports/export ventas CSV (120 days)', function() use ($b, &$ua, $from, $to){ return http_req($b, 'GET', '/reports/export?section=ventas&from='.$from.'&to='.$to, NULL, $ua); });
+timed('GET /reports/export productos CSV (120 days)', function() use ($b, &$ua, $from, $to){ return http_req($b, 'GET', '/reports/export?section=productos&from='.$from.'&to='.$to, NULL, $ua); });
 timed('GET /sales_report (120 days)', function() use ($b, &$ua){ return http_req($b, 'GET', '/sales_report', NULL, $ua); });
 timed('GET /audit (30,000 rows)', function() use ($b, &$ua){ return http_req($b, 'GET', '/audit', NULL, $ua); });
 timed('GET /audit?action=sale.create', function() use ($b, &$ua){ return http_req($b, 'GET', '/audit?action=sale.create', NULL, $ua); });

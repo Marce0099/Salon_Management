@@ -29,10 +29,11 @@ class Reports_mdl extends CI_Model{
 	private function sales($from, $to){
 
 		$sql = 'SELECT s.id_sale, s.date_time, s.tip, s.iva, s.id_bill, s.id_employee,
-				e.name AS waiter, d.label AS table_label,
+				e.name AS waiter, d.label AS table_label, a.name AS cashier,
 				IFNULL((SELECT ROUND(SUM(sp.quantity * sp.price * (1 - sp.discount / 100)), 2) FROM sale_products sp WHERE sp.id_sale = s.id_sale), 0) AS lines_total
 			FROM sales s
 			LEFT JOIN employees e ON e.id_employee = s.id_employee
+			LEFT JOIN admins a ON a.id_admin = s.id_admin
 			LEFT JOIN bills b ON b.id_bill = s.id_bill
 			LEFT JOIN tabs t ON t.id_tab = b.id_tab
 			LEFT JOIN dining_tables d ON d.id_table = t.id_table
@@ -92,13 +93,7 @@ class Reports_mdl extends CI_Model{
 			WHERE DATE(s.date_time) BETWEEN ? AND ? AND IFNULL(p.barcode, "") <> "SPLIT-CONSUMO"
 			GROUP BY cat_name ORDER BY cor DESC', array($from, $to))->result();
 
-		$top = $this->db->query('SELECT p.name, SUM(sp.quantity) AS qty,
-				SUM(sp.quantity * sp.price * (1 - sp.discount / 100)) AS cor
-			FROM sale_products sp
-			JOIN sales s ON s.id_sale = sp.id_sale
-			JOIN products p ON p.id_product = sp.id_product
-			WHERE DATE(s.date_time) BETWEEN ? AND ? AND IFNULL(p.barcode, "") <> "SPLIT-CONSUMO"
-			GROUP BY p.id_product, p.name ORDER BY qty DESC, cor DESC LIMIT 10', array($from, $to))->result();
+		$top = $this->products($from, $to, 10);
 
 		$voided = $this->db->query('SELECT COUNT(*) AS n, IFNULL(SUM(oi.quantity * oi.unit_price), 0) AS cor
 			FROM order_items oi JOIN orders_kitchen o ON o.id_order = oi.id_order
@@ -110,8 +105,32 @@ class Reports_mdl extends CI_Model{
 		);
 	}
 
-	/** Kitchen ticket history for the range. */
-	public function tickets($from, $to){
+	/** Products sold in the range, most units first (equal-split share lines excluded); $limit NULL = all. */
+	public function products($from, $to, $limit = NULL){
+
+		return $this->db->query('SELECT p.name, IFNULL(c.name_category, "Sin categoría") AS cat_name, SUM(sp.quantity) AS qty,
+				SUM(sp.quantity * sp.price * (1 - sp.discount / 100)) AS cor
+			FROM sale_products sp
+			JOIN sales s ON s.id_sale = sp.id_sale
+			JOIN products p ON p.id_product = sp.id_product
+			LEFT JOIN service_category c ON c.id_service_category = p.id_service_category
+			WHERE DATE(s.date_time) BETWEEN ? AND ? AND IFNULL(p.barcode, "") <> "SPLIT-CONSUMO"
+			GROUP BY p.id_product, p.name, cat_name ORDER BY qty DESC, cor DESC'.( $limit ? ' LIMIT '.(int) $limit : '' ), array($from, $to))->result();
+	}
+
+	/** One row per sale in the range (CSV detail): ventas/propina/IVA/total, table, waiter, cashier. */
+	public function salesDetail($from, $to){
+
+		$rows = $this->sales($from, $to);
+		foreach( $rows as $r ){
+			$r->shift   = $this->shiftOf($r->date_time);
+		}
+
+		return $rows;
+	}
+
+	/** Kitchen ticket history for the range (newest first, at most $limit). */
+	public function tickets($from, $to, $limit = 300){
 
 		$sql = 'SELECT o.id_order, o.created_at, o.print_status, o.print_error, d.label AS table_label, e.name AS waiter,
 				(SELECT COUNT(*) FROM order_items i WHERE i.id_order = o.id_order AND i.status = "active") AS items,
@@ -121,7 +140,7 @@ class Reports_mdl extends CI_Model{
 			JOIN dining_tables d ON d.id_table = t.id_table
 			LEFT JOIN employees e ON e.id_employee = t.id_employee
 			WHERE DATE(o.created_at) BETWEEN ? AND ?
-			ORDER BY o.id_order DESC LIMIT 300';
+			ORDER BY o.id_order DESC LIMIT '.max(1, (int) $limit);
 
 		return $this->db->query($sql, array($from, $to))->result();
 	}

@@ -65,4 +65,15 @@ return array(
 		'search' => "=== 'xmlhttprequest') ? 0 : 1);", 'replace' => "=== 'xmlhttprequest') ? 1 : 1);"),
 	array('test' => 'test_http_pay', 'name' => 'lock order: tab row not locked first (checkout vs merge deadlock)', 'file' => 'application/models/Bills_mdl.php',
 		'search' => "\$this->db->query('SELECT id_tab FROM tabs WHERE id_tab = ? FOR UPDATE', array((int) \$id_tab));", 'replace' => ""),
+	// ---- reports CSV ----
+	array('test' => 'test_reports_csv', 'name' => 'CSV formula cells not neutralised', 'file' => 'application/controllers/Reports.php',
+		'search' => 'strpos("=+-@\t\r", $v[0]) !== FALSE && !is_numeric($v)', 'replace' => 'FALSE'),
+	array('test' => 'test_reports_csv', 'name' => 'CSV export lacks the admin gate', 'file' => 'application/controllers/Reports.php',
+		'search' => 'if( !$this->is_admin() ){', 'replace' => 'if( FALSE ){'),
+	array('test' => 'test_reports_csv', 'name' => 'products export capped at the page top 10', 'file' => 'application/controllers/Reports.php',
+		'search' => '$this->reports_mdl->products($from, $to) as $p', 'replace' => '$this->reports_mdl->products($from, $to, 10) as $p'),
+	array('test' => 'test_reports_csv', 'name' => 'report range drops the last day', 'file' => 'application/models/Reports_mdl.php',
+		'search' => "			WHERE DATE(s.date_time) BETWEEN ? AND ?\r\n			ORDER BY s.date_time';", 'replace' => "			WHERE s.date_time BETWEEN ? AND ?\r\n			ORDER BY s.date_time';"),
+	array('test' => 'test_reports_csv', 'name' => 'impossible dates reach SQL', 'file' => 'application/controllers/Reports.php',
+		'search' => '&& checkdate((int) $p[2], (int) $p[3], (int) $p[1]) && $p[1] >= 2000', 'replace' => ''),
 );

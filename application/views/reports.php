@@ -30,6 +30,15 @@ function rp_table($title, $rows, $first){ ?>
 	<button type="submit" class="btn btn-primary">Ver</button>
 	<a class="btn btn-default" href="<?php echo base_url('reports?from='.date('Y-m-d').'&to='.date('Y-m-d')); ?>">Hoy</a>
 	<a class="btn btn-default" href="<?php echo base_url('reports?from='.date('Y-m-01').'&to='.date('Y-m-d')); ?>">Este mes</a>
+	<div class="btn-group" id="rp-export">
+		<button type="button" class="btn btn-success dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fa fa-download"></i> Exportar CSV <span class="caret"></span></button>
+		<ul class="dropdown-menu dropdown-menu-right">
+			<?php foreach( array('ventas' => 'Detalle de ventas (una fila por cuenta)', 'resumen' => 'Resumen', 'meseros' => 'Por mesero', 'mesas' => 'Por mesa',
+				'turnos' => 'Por turno', 'categorias' => 'Por categoría', 'productos' => 'Productos vendidos (todos)', 'comandas' => 'Historial de comandas') as $sec => $lbl ) : ?>
+			<li><a href="<?php echo base_url('reports/export?section='.$sec.'&from='.rawurlencode($from).'&to='.rawurlencode($to)); ?>"><?php echo $lbl; ?></a></li>
+			<?php endforeach; ?>
+		</ul>
+	</div>
 </form>
 
 <div class="row" id="rp-summary">
