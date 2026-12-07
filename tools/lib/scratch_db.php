@@ -16,6 +16,11 @@ function scratch_db_ensure($root, $testDb, $live){
 		$a = $pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '.$pdo->quote($live))->fetchColumn();
 		$b = $pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '.$pdo->quote($testDb))->fetchColumn();
 		$stale = ($a != $b);
+		if( !$stale ){   // a new column in an existing table (migration) must also trigger a rebuild
+			$ca = $pdo->query('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '.$pdo->quote($live))->fetchColumn();
+			$cb = $pdo->query('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '.$pdo->quote($testDb))->fetchColumn();
+			$stale = ($ca != $cb);
+		}
 	}
 	if( $exists && !$stale && !getenv('TEST_REBUILD') ){ return; }
 

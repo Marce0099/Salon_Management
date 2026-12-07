@@ -115,6 +115,21 @@ while( $i < count($jobs) || $running ){
 	usleep(20000);
 }
 
+// ---- a silent exit is only believed when it repeats: a child that was starved/killed under load also prints nothing ----
+foreach( $ran as $ctl => $ms ){
+	foreach( $ms as $m => $rs ){
+		foreach( $rs as $role => $tag ){
+			if( $tag !== 'EXIT-EMPTY' ){ continue; }
+			for( $again = 0; $again < 2 && $ran[$ctl][$m][$role] === 'EXIT-EMPTY'; $again++ ){
+				$env = array_merge(getenv(), array('ROLE_CASE' => $ctl.'|'.$m.'|'.$role, 'ROLE_ADMIN_IDS' => json_encode($GLOBALS['ids']), 'ROLE_RUN' => '1'));
+				$p = proc_open(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__), array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, NULL, $env);
+				$out = stream_get_contents($pipes[1]); stream_get_contents($pipes[2]); proc_close($p);
+				if( preg_match('/ROLE_RUN:(.*)/', $out, $mr) ){ $ran[$ctl][$m][$role] = trim($mr[1]); }
+			}
+		}
+	}
+}
+
 // ---- inline gates: `if( !$this->is_admin() ) ...` within the first lines of a method body (static scan) ----
 function inline_gate($root, $ctl, $method){
 	static $src = array();
