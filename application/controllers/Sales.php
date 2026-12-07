@@ -89,6 +89,16 @@ class Sales extends Admin_Controller{
 			exit();
 		}
 
+		// A background POST whose form token is no longer valid (a double tap, a retry after a lost answer, the back button, a second
+		// window) must say so in JSON: falling through would render the whole page, the screen would show a generic error and the
+		// cashier could not tell whether the bill was already charged.
+		if( $this->input->is_ajax_request() && $this->input->post() && !formSubmited() ){
+
+			echo json_encode(array('type' => 'error', 'reload' => TRUE,
+				'message' => 'Esta pantalla ya no está vigente (¿la cuenta ya se cobró o hay otra ventana abierta?). Se recargará para mostrar el estado actual.'));
+			exit();
+		}
+
 		if( formSubmited() ){
 			
 			$id_products = $this->input->post('id_products');
@@ -452,8 +462,8 @@ class Sales extends Admin_Controller{
 
 			if( $overpayment_cordobas > 0.01 ){
 
-				$change_cordoba_given = floatval(str_replace(',', '', $this->input->post('change_cordoba_given')));
-				$change_dollar_given = floatval(str_replace(',', '', $this->input->post('change_dollar_given')));
+				$change_cordoba_given = floatval(str_replace(',', '', (string) $this->input->post('change_cordoba_given')));
+				$change_dollar_given = floatval(str_replace(',', '', (string) $this->input->post('change_dollar_given')));
 
 				if( $change_cordoba_given < 0 || $change_dollar_given < 0 ){
 
@@ -536,6 +546,7 @@ class Sales extends Admin_Controller{
 			if( $bill_ctx ){
 
 				// exclusive lock on the bill, then make sure nobody changed or paid it since the checkout screen was built
+				$this->bills_mdl->lockTab($bill_ctx['bill']->id_tab);   // same lock order as move/merge/split: tab row, then the tab's bills
 				$locked = $this->db->query('SELECT status FROM bills WHERE id_bill = ? FOR UPDATE', array($id_bill))->row();
 				$ctx2 = $this->bills_mdl->checkoutContext($id_bill);
 

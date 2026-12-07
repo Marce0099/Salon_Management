@@ -68,7 +68,8 @@ switch (ENVIRONMENT)
 {
 	case 'development':
 		error_reporting(-1);
-		ini_set('display_errors', 1);
+		// background (AJAX) requests answer JSON: a PHP notice printed in front of it would break the screen's parser, so errors are only logged there
+		ini_set('display_errors', (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ? 0 : 1);
 	break;
 
 	case 'testing':

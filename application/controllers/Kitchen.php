@@ -97,6 +97,16 @@ class Kitchen extends Admin_Controller{
 			$this->fail('La mesa ya no está abierta');
 		}
 
+		// idempotency key: the screen's per-load random id + the exact payload posted, so a retried request (lost response) is recognised
+		// but a second, different order from the same screen is not. Checked BEFORE the stock pre-checks: a retry must answer
+		// "already sent", not "out of stock" because its own first attempt took the last unit.
+		$rid = (string) $this->input->post('rid');
+		$request_key = preg_match('/^[A-Za-z0-9]{12,40}$/', $rid) ? md5($rid.'|'.(int) $tab->id_tab.'|'.(string) $this->input->post('id_bill').'|'.(string) $this->input->post('items')) : '';
+		if( $request_key !== '' ){
+			$prev = $this->kitchen_mdl->orderByKey($request_key, $tab->id_tab);
+			if( $prev ){ $this->json(array('type' => 'success', 'message' => 'Este pedido ya estaba enviado', 'printed' => TRUE, 'id_order' => (int) $prev->id_order, 'duplicate' => TRUE)); }
+		}
+
 		$raw = json_decode((string) $this->input->post('items'), TRUE);
 		if( !is_array($raw) || !count($raw) || count($raw) > 60 ){
 			$this->fail('No hay productos en el pedido');
@@ -200,7 +210,7 @@ class Kitchen extends Admin_Controller{
 			$id_bill = $open ? (int) $open[0]->id_bill : $this->bills_mdl->create($tab->id_tab);
 		}
 
-		$id_order = $this->kitchen_mdl->createOrder($tab->id_tab, $this->id_admin, $lines, $id_bill);
+		$id_order = $this->kitchen_mdl->createOrder($tab->id_tab, $this->id_admin, $lines, $id_bill, $request_key);
 		if( $id_order === -1 ){
 			$this->failStock('Otro pedido tomó las existencias primero. Se actualizó la disponibilidad');
 		}
@@ -212,6 +222,11 @@ class Kitchen extends Admin_Controller{
 		}
 		if( !$id_order ){
 			$this->fail('No se pudo guardar el pedido');
+		}
+
+		if( $this->kitchen_mdl->duplicate_of ){
+			// a retry of an order that was already saved: report it again, never print or charge it twice
+			$this->json(array('type' => 'success', 'message' => 'Este pedido ya estaba enviado', 'printed' => TRUE, 'id_order' => (int) $id_order, 'duplicate' => TRUE));
 		}
 
 		$print = $this->printTicket($id_order);

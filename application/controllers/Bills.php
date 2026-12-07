@@ -104,6 +104,25 @@ class Bills extends Admin_Controller{
 		$this->json(array('type' => 'success', 'message' => 'Cuenta renombrada'));
 	}
 
+	/** Runs a bill action; a DB deadlock / lock timeout rolls back and retries (twice), then answers a friendly JSON error. */
+	private function guarded($fn){
+
+		for( $try = 0; $try < 3; $try++ ){
+
+			try{
+				return $fn();
+			}
+			catch( Exception $e ){
+
+				log_message('error', 'Bills action failed (try '.($try + 1).'): '.$e->getMessage());
+				try{ $this->db->trans_rollback(); }catch( Exception $e2 ){ /* already rolled back by the server */ }
+				usleep(mt_rand(20000, 90000));
+			}
+		}
+
+		$this->fail('Hay mucha actividad en este momento, intente de nuevo');
+	}
+
 	public function move_item(){
 
 		$this->requirePost();
@@ -113,7 +132,7 @@ class Bills extends Admin_Controller{
 		}
 		$this->openBill($item->id_bill);
 
-		list($ok, $msg) = $this->bills_mdl->moveItem($item->id_order_item, (int) $this->input->post('id_target'), (int) $this->input->post('quantity'));
+		list($ok, $msg) = $this->guarded(function() use ($item){ return $this->bills_mdl->moveItem($item->id_order_item, (int) $this->input->post('id_target'), (int) $this->input->post('quantity')); });
 		$this->json(array('type' => $ok ? 'success' : 'error', 'message' => $msg));
 	}
 
@@ -122,7 +141,7 @@ class Bills extends Admin_Controller{
 		$this->requirePost();
 		$this->openBill($this->input->post('id_from'));
 
-		list($ok, $msg) = $this->bills_mdl->merge($this->input->post('id_from'), $this->input->post('id_into'));
+		list($ok, $msg) = $this->guarded(function(){ return $this->bills_mdl->merge($this->input->post('id_from'), $this->input->post('id_into')); });
 		$this->json(array('type' => $ok ? 'success' : 'error', 'message' => $msg));
 	}
 
@@ -136,7 +155,7 @@ class Bills extends Admin_Controller{
 			$this->fail('Indique entre 2 y 20 partes');
 		}
 
-		list($ok, $msg) = $this->bills_mdl->splitEqual($this->input->post('id_bill'), $parts);
+		list($ok, $msg) = $this->guarded(function() use ($parts){ return $this->bills_mdl->splitEqual($this->input->post('id_bill'), $parts); });
 		$this->json(array('type' => $ok ? 'success' : 'error', 'message' => $msg));
 	}
 
@@ -145,7 +164,7 @@ class Bills extends Admin_Controller{
 		$this->requirePost();
 		$this->openBill($this->input->post('id_bill'));
 
-		list($ok, $msg) = $this->bills_mdl->undoSplit($this->input->post('id_bill'));
+		list($ok, $msg) = $this->guarded(function(){ return $this->bills_mdl->undoSplit($this->input->post('id_bill')); });
 		$this->json(array('type' => $ok ? 'success' : 'error', 'message' => $msg));
 	}
 }

@@ -1702,6 +1702,12 @@
 		        	$('input[name="tk"]').val(data.tk);
 		        }
 
+		        if( data.reload ){
+		        	// stale form token: the real state (maybe already charged) is on the reloaded page
+		        	setTimeout(function(){ window.location.reload(); }, 2500);
+		        	return;
+		        }
+
 		        if( data.type == 'success' ){
 
 		        	if( billPrefill ){

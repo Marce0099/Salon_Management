@@ -141,6 +141,7 @@
 	var CATS = <?php echo json_encode($categories); ?>;
 	var BASE = '<?php echo base_url('kitchen'); ?>/';
 	var cart = [];       // {id, name, price, qty, notes, course, available}
+	var RID = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);   // idempotency id: a retried send of the same cart is recognised by the server
 	var catFilter = -1;  // -1 all, 0 none, else id
 
 	function notify(type, text){ new PNotify({ title: 'Notificación', text: text, type: type, styling: 'bootstrap3', delay: 3000 }); }
@@ -340,7 +341,7 @@
 	$('#btn-send').on('click', function(){
 		var $b = $(this).prop('disabled', true);
 		var items = cart.map(function(l){ return { id_product: l.id, quantity: l.qty, notes: l.notes, course: l.course, modifiers: l.mods || [] }; });
-		$.post(BASE + 'send', { tk: TK, id_tab: ID_TAB, id_bill: $('#cart-bill').val() || 0, items: JSON.stringify(items) }, function(r){
+		$.post(BASE + 'send', { tk: TK, rid: RID, id_tab: ID_TAB, id_bill: $('#cart-bill').val() || 0, items: JSON.stringify(items) }, function(r){
 			if( r.type === 'success' ){
 				notify(r.printed ? 'success' : 'notice', r.message);
 				setTimeout(reloadPage, 1200);
