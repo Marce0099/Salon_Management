@@ -159,7 +159,7 @@ Informational only (never touches `products.stock`). Super registers storages at
 
 ## Reports (stage 8)
 
-`/reports?from=&to=` (admin): summary (ventas, propinas, IVA, total, ticket promedio, voided items), sales/tips by waiter, by table (no table = counter sale), by shift (Mañana <12h, Tarde <18h, Noche), by category, top 10 products, kitchen-ticket history. Figures are per-sale `$` and `C$ = $ × that sale's rate`. Dashboard (`/panel`) adds live tiles: occupied tables, open consumption, today's pending reservations.
+`/reports?from=&to=` (admin): summary (ventas, propinas, IVA, total, ticket promedio, voided items), sales/tips by waiter, by table (no table = counter sale), by shift (Mañana <12h, Tarde <18h, Noche), by category, top 10 products, kitchen-ticket history. Figures are plain C$ (stored values). **CSV export** (S4): `/reports/export?section=&from=&to=` (admin; sections `ventas` = one row per sale with table/waiter/cashier/shift, `resumen`, `meseros`, `mesas`, `turnos`, `categorias`, `productos` = ALL products, not the page's top 10, `comandas` up to 20000), dropdown "Exportar CSV" on the page; UTF-8 BOM, comma separator, dot decimals; text cells starting with `= + - @` are prefixed with `'` (formula injection); dates must be real calendar dates (`checkdate`) or fall back to the defaults; equal-split share lines (`SPLIT-CONSUMO`) are excluded from categories/products like on the page. Test: `tools/test_reports_csv.php`. Dashboard (`/panel`) adds live tiles: occupied tables, open consumption, today's pending reservations.
 
 ## Known environment gaps
 
