@@ -21,6 +21,16 @@ function rp_table($title, $rows, $first){ ?>
 	</div>
 <?php } ?>
 
+<style>
+#rp-export .dropdown-menu{ min-width:280px; }
+#rp-export .dropdown-menu > li > a{ white-space:normal; }
+/* phones: the list opens inline, full width, so it is never cut by the narrow box or hidden under the bottom nav */
+@media (max-width: 767px){
+	#rp-export{ display:block; width:100%; margin-top:6px; }
+	#rp-export > .btn{ width:100%; }
+	#rp-export .dropdown-menu{ position:static; float:none; width:100%; min-width:0; box-shadow:none; margin-top:2px; }
+}
+</style>
 <div class="page-title" style="margin-bottom:10px;"><h3>Reportes</h3></div>
 <div class="clearfix"></div>
 
