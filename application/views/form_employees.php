@@ -39,7 +39,21 @@
         </div>
 	</div>
 	<div class="form-group">
-		<div class="col-md-offset-3 col-sm-offset-3 col-md-3 col-sm-3">
+		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="id_admin">Usuario del sistema
+        </label>
+		<div class="col-md-6 col-sm-6 col-xs-12">
+			<select name="id_admin" id="id_admin" class="form-control">
+				<option value="">(ninguno)</option>
+				<?php $roles = array('super' => 'Super', 'administrador' => 'Administrador', 'trabajador' => 'Trabajador'); ?>
+				<?php foreach( $accounts as $a ) : ?>
+				<option value="<?php echo (int) $a->id_admin; ?>"<?php echo ( $employee && (int) $employee->id_admin === (int) $a->id_admin ) ? ' selected' : ''; ?>><?php echo htmlspecialchars($a->name.' ('.$a->username.') · '.(isset($roles[$a->role]) ? $roles[$a->role] : $a->role)); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<p class="help-block">Con quién inicia sesión este mesero. Así puede ver sus propias propinas en "Mis propinas".</p>
+        </div>
+	</div>
+	<div class="form-group">
+		<div class="col-xs-12 col-md-offset-3 col-sm-offset-3 col-md-3 col-sm-3">
 			<button class="btn btn-success" id="btn-submit" type="submit">Guardar</button>
 		</div>
 	</div>
@@ -81,8 +95,11 @@
 		        if( data.tk )
 		        	$('#tk').val(data.tk);
 
-		        if( data.type == 'success' && !data.edit )
+		        if( data.type == 'success' && !data.edit ){
 		        	$('#form input').not('#tk').val('');
+		        	// the linked account is no longer free: reload so the list is current
+		        	if( $('#id_admin').val() ){ location.reload(); }
+		        }
 	  		},
 	  		error : function(){
 

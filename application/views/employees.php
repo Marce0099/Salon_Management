@@ -15,6 +15,7 @@
 		<tr>
 			<th>Nombre</th>
 			<th>Teléfono</th>
+			<th>Usuario del sistema</th>
 			<th>Acciones</th>
 		</tr>
 	</thead>
@@ -23,6 +24,7 @@
 		<tr>
 			<td><?php echo htmlspecialchars($e->name); ?></td>
 			<td><?php echo htmlspecialchars((string) $e->phone); ?></td>
+			<td><?php echo $e->account !== NULL ? htmlspecialchars($e->account) : '<span class="text-muted">—</span>'; ?></td>
 			<td>
 				<div class="btn-group">
 					<a href="#" data-toggle="dropdown" class="dropdown-toggle"><i class="fa fa-cog"></i></a>
