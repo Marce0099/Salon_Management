@@ -28,6 +28,7 @@ return array(
 	'Kitchen::replace_item' => 'trabajador',
 	'Kitchen::ticket' => 'trabajador',
 	'Panel::index' => 'trabajador',
+	'My_tips::index' => 'trabajador',
 	'Panel::form' => 'trabajador',
 	'Products::index' => 'trabajador',
 	'Products::getByBarCode' => 'trabajador',

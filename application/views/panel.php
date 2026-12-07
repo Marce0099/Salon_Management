@@ -24,6 +24,20 @@
       </a>
     </div>
 
+    <?php if( $my_tips !== NULL ) : ?>
+    <div class="col-md-3 col-sm-6">
+      <a href="<?php echo base_url('my_tips'); ?>" id="panel-my-tips" style="text-decoration:none; color:inherit;">
+        <div class="panel panel-default kpi-tile">
+          <div class="panel-heading"><i class="fa fa-heart"></i> Mis propinas hoy</div>
+          <div class="panel-body">
+            <div class="kpi-value text-success">C$&nbsp;<?php echo number_format($my_tips['tip'], 2); ?></div>
+            <div class="kpi-sub"><?php echo (int) $my_tips['sales']; ?> cuenta(s) cobrada(s) · ver detalle</div>
+          </div>
+        </div>
+      </a>
+    </div>
+    <?php endif; ?>
+
   </div>
 
   <div class="row">

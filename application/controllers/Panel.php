@@ -11,6 +11,7 @@
 			$this->load->model('statistics_mdl');
 			$this->load->model('reports_mdl');
 			$this->load->model('ingredients_mdl');
+			$this->load->model('employees_mdl');
 		}
 
 		public function index(){
@@ -31,6 +32,9 @@
 			// monthly goals and per-employee sales are admin-only everywhere else
 			// (Sale_goals, Employees), so the dashboard does not leak them to workers
 			$data['goal_progress'] = $data['is_admin'] ? $this->statistics_mdl->getCurrentMonthGoalProgress() : NULL;
+			// "Mis propinas hoy" tile: only when this login is linked to a mesero (employees.id_admin)
+			$me = $this->employees_mdl->byAccount($this->get_userID());
+			$data['my_tips'] = $me ? $this->employees_mdl->tips($me->id_employee, date('Y-m-d'), date('Y-m-d'))['total'] : NULL;
 
 			$this->content_data = $data;
 			$this->renderPanel();

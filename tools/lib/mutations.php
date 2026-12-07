@@ -76,4 +76,17 @@ return array(
 		'search' => "			WHERE DATE(s.date_time) BETWEEN ? AND ?\r\n			ORDER BY s.date_time';", 'replace' => "			WHERE s.date_time BETWEEN ? AND ?\r\n			ORDER BY s.date_time';"),
 	array('test' => 'test_reports_csv', 'name' => 'impossible dates reach SQL', 'file' => 'application/controllers/Reports.php',
 		'search' => '&& checkdate((int) $p[2], (int) $p[3], (int) $p[1]) && $p[1] >= 2000', 'replace' => ''),
+	// ---- waiter tips (S4) ----
+	array('test' => 'test_waiter_tips', 'name' => 'link: account already held by another mesero not checked', 'file' => 'application/models/Employees_mdl.php',
+		'search' => "			if( \$other ){\r\n				throw new Exception('Ese usuario ya está vinculado al mesero '.\$other->name);\r\n			}", 'replace' => ""),
+	array('test' => 'test_waiter_tips', 'name' => 'refused link is not rolled back (half-saved mesero)', 'file' => 'application/models/Employees_mdl.php',
+		'search' => "			try{ \$this->db->trans_rollback(); }catch( Throwable \$e2 ){ /* already rolled back */ }", 'replace' => "			\$this->db->trans_commit();"),
+	array('test' => 'test_waiter_tips', 'name' => 'deactivating a mesero keeps its account', 'file' => 'application/models/Employees_mdl.php',
+		'search' => "\$this->db->update('employees', array('active' => 0, 'id_admin' => NULL));", 'replace' => "\$this->db->update('employees', array('active' => 0));"),
+	array('test' => 'test_waiter_tips', 'name' => 'my_tips trusts an id_employee from the URL', 'file' => 'application/controllers/My_tips.php',
+		'search' => "\$employee = \$this->employees_mdl->byAccount(\$this->id_admin);", 'replace' => "\$employee = ctype_digit((string) \$this->input->get('id_employee')) ? (object) array('id_employee' => (int) \$this->input->get('id_employee'), 'name' => 'x') : \$this->employees_mdl->byAccount(\$this->id_admin);"),
+	array('test' => 'test_waiter_tips', 'name' => 'my_tips drops the last day of the range', 'file' => 'application/models/Employees_mdl.php',
+		'search' => "s.date_time < ? + INTERVAL 1 DAY", 'replace' => "s.date_time < ?"),
+	array('test' => 'test_waiter_tips', 'name' => 'tips not filtered by waiter', 'file' => 'application/models/Employees_mdl.php',
+		'search' => "WHERE s.id_employee = ? AND s.date_time", 'replace' => "WHERE ? > 0 AND s.date_time"),
 );

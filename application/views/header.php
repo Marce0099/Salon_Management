@@ -94,6 +94,9 @@
               <div class="menu_section">
                 <ul class="nav side-menu">
                   <li><a href="<?php echo base_url('panel'); ?>"><i class="fa fa-dashboard"></i> Panel</a></li>
+                  <?php if(!$this->controller->is_admin()){ ?>
+                  <li><a href="<?php echo base_url('my_tips'); ?>"><i class="fa fa-heart"></i> Mis propinas</a></li>
+                  <?php } ?>
                   <li><a><i class="fa fa-th-large"></i> Mesas <span class="fa fa-chevron-down"></span></a>
                     <ul class="nav child_menu">
                       <li><a href="<?php echo base_url('floor'); ?>">Plano de mesas</a></li>
@@ -256,6 +259,9 @@
           <a href="<?php echo base_url($this->controller->is_super() ? 'cash/state' : 'cash/open'); ?>" class="<?php echo strpos($bn_path, '/cash') === 0 ? 'active' : ''; ?>"><i class="fa fa-money"></i>Caja</a>
           <?php } ?>
           <a href="<?php echo base_url('reservations'); ?>" class="<?php echo strpos($bn_path, '/reservations') === 0 ? 'active' : ''; ?>"><i class="fa fa-calendar"></i>Reservas</a>
+          <?php if(!$this->controller->is_admin()){ ?>
+          <a href="<?php echo base_url('my_tips'); ?>" class="<?php echo strpos($bn_path, '/my_tips') === 0 ? 'active' : ''; ?>"><i class="fa fa-heart"></i>Propinas</a>
+          <?php } ?>
           <a href="javascript:;" class="js-drawer-toggle"><i class="fa fa-bars"></i>Menú</a>
         </nav>
         <div class="drawer-overlay js-drawer-toggle"></div>

@@ -20,7 +20,7 @@ class Employees extends Admin_Controller{
 
 		$this->load->library('easysearch');
 
-		$search['query'] = 'select * from employees where active="1"';
+		$search['query'] = 'select e.*, a.username as account from employees e left join admins a on a.id_admin = e.id_admin where e.active="1"';
 		$search['return_as'] = 'employees';
 		$data = $this->easysearch->search($search);
 		
@@ -116,15 +116,27 @@ class Employees extends Admin_Controller{
 	// the model, so `active` or `id_employee` could be overwritten)
 	private function formData(){
 
-		return array(
+		$data = array(
 			'name' => $this->input->post('name'),
 			'phone' => $this->input->post('phone'),
 		);
+
+		// "Usuario del sistema" (login whose own tips this mesero's sales are): '' = none; absent = leave the link alone
+		$acc = $this->input->post('id_admin');
+		if( $acc !== NULL ){
+			if( !is_string($acc) || ( $acc !== '' && !ctype_digit($acc) ) ){
+				throw new Exception('Usuario del sistema inválido');
+			}
+			$data['id_admin'] = $acc === '' ? NULL : (int) $acc;
+		}
+
+		return $data;
 	}
 
 	public function form_employees( $view_data = array() ){
 
 		$view_data['tk'] = $this->issueToken();
+		$view_data['accounts'] = $this->employees_mdl->linkableAccounts( isset($view_data['employee']) ? $view_data['employee']->id_employee : 0 );
 		$this->content_data = $view_data;
 		$this->renderPanel('form_employees');
 	}
@@ -146,7 +158,7 @@ class Employees extends Admin_Controller{
 
 					$employee_code = $this->employees_mdl->save( $this->formData() );
 
-					$response = array( 'type' => 'success', 'message' => 'Empleado registrado con el código: '.$employee_code, 'tk' => $this->issueToken() );
+					$response = array( 'type' => 'success', 'message' => 'Mesero registrado con el código: '.$employee_code, 'tk' => $this->issueToken() );
 
 					echo json_encode( $response );
 				}
@@ -175,7 +187,7 @@ class Employees extends Admin_Controller{
 
 			if( !$view_data['employee'] || !$view_data['employee']->active ){
 
-				throw new Exception('Vendedor inválido',1);
+				throw new Exception('Mesero inválido',1);
 			}
 
 			if( formPosted() ){
@@ -191,7 +203,7 @@ class Employees extends Admin_Controller{
 
 					$this->employees_mdl->edit( $id_employee, $this->formData() );
 
-					$response = array( 'type' => 'success', 'message' => 'Vendedor editado', 'edit' => true, 'tk' => $this->issueToken() );
+					$response = array( 'type' => 'success', 'message' => 'Mesero editado', 'edit' => true, 'tk' => $this->issueToken() );
 
 					echo json_encode( $response );
 				}
@@ -237,13 +249,13 @@ class Employees extends Admin_Controller{
 
 			if( !$employee || !$employee->active ){
 
-				throw new Exception('Empleado inválido');
+				throw new Exception('Mesero inválido');
 			}
 
 			$this->employees_mdl->delete($id_employee);
 			$this->issueToken();
 
-			$view_data['status'] = array( 'class' => 'success', 'message' => 'Empleado eliminado' );
+			$view_data['status'] = array( 'class' => 'success', 'message' => 'Mesero eliminado' );
 
 			$this->session->set_userdata( 'view_data', $view_data );
 			redirect('employees');
@@ -307,4 +319,4 @@ class Employees extends Admin_Controller{
 			$this->renderPanel('form_commissions');
 		}
 	}
-}
+}
