@@ -39,6 +39,7 @@
 		//API for graph
 		public function showSalesGraph(){
 			if($_SERVER["REQUEST_METHOD"] !== "POST") exit;
+			$this->denyUnlessAdmin();
 
 			echo json_encode($this->statistics_mdl->getSalesTrend());
 			exit;
@@ -46,6 +47,7 @@
 
 		public function showTopSoldGraph(){
 			if($_SERVER["REQUEST_METHOD"] !== "POST") exit;
+			$this->denyUnlessAdmin();
 
 			echo json_encode($this->statistics_mdl->getTopSold(10));
 			exit;
@@ -71,6 +73,7 @@
 
 		public function showPaymentMethodGraph(){
 			if($_SERVER["REQUEST_METHOD"] !== "POST") exit;
+			$this->denyUnlessAdmin();
 
 			echo json_encode($this->statistics_mdl->getRevenueByPaymentMethod());
 			exit;
@@ -86,6 +89,7 @@
 
 		public function showNewClientsGraph(){
 			if($_SERVER["REQUEST_METHOD"] !== "POST") exit;
+			$this->denyUnlessAdmin();
 
 			echo json_encode($this->statistics_mdl->getNewClientsTrend());
 			exit;

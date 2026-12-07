@@ -5,6 +5,12 @@
 		public function __construct(){
 
 			parent::__construct();
+
+			// admin-only (the menu hides it from waiters; the server must refuse too): purchases (costs, providers)
+			if( !$this->is_admin() ){
+				echo "No se encontro resultado para esta pagina";
+				exit;
+			}
 			$this->load->model('invoices_mdl');
 		}
 
