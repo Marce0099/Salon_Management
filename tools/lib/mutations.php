@@ -104,4 +104,11 @@ return array(
 		'search' => "				if( \$product->bundle_of ){", 'replace' => "				if( FALSE ){"),
 	array('test' => 'test_bundles', 'name' => 'a pack can be created with stock of its own', 'file' => 'application/controllers/Products.php',
 		'search' => "		\$data['stock'] = 0;\r\n		\$data['stock_alert_threshold'] = NULL;\r\n\r\n		return TRUE;", 'replace' => "		return TRUE;"),
+	// ---- per-product kitchen printer (S4) ----
+	array('test' => 'test_product_printer', 'name' => 'routing ignores the product printer', 'file' => 'application/libraries/Printing.php',
+		'search' => "(\$pp && isset(\$printers[\$pp])) ? \$printers[\$pp]", 'replace' => "(FALSE && isset(\$printers[\$pp])) ? \$printers[\$pp]"),
+	array('test' => 'test_product_printer', 'name' => 'dead product printer skips the category printer', 'file' => 'application/libraries/Printing.php',
+		'search' => "((\$cp && isset(\$printers[\$cp])) ? \$printers[\$cp] : \$default)", 'replace' => "\$default"),
+	array('test' => 'test_product_printer', 'name' => 'product form accepts any printer id', 'file' => 'application/controllers/Products.php',
+		'search' => "|| !\$this->db->where(array('id_printer' => (int) \$v, 'role' => 'kitchen', 'active' => 1))->get('printers')->row() ){", 'replace' => "){"),
 );

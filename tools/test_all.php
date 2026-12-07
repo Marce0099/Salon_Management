@@ -10,7 +10,7 @@
  */
 if( PHP_SAPI !== 'cli' ){ exit("CLI only\n"); }
 
-$scripts = array('test_env', 'test_money', 'test_stock', 'test_cash', 'test_http_flow', 'test_http_pay', 'test_reports_csv', 'test_waiter_tips', 'test_bundles', 'test_perf', 'test_roles');
+$scripts = array('test_env', 'test_money', 'test_stock', 'test_cash', 'test_http_flow', 'test_http_pay', 'test_reports_csv', 'test_waiter_tips', 'test_bundles', 'test_product_printer', 'test_perf', 'test_roles');
 if( in_array('--fast', $argv, TRUE) ){ $scripts = array_diff($scripts, array('test_roles', 'test_perf')); }
 
 $fail = 0;
