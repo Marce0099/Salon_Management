@@ -630,6 +630,12 @@ class Products extends Admin_Controller{
 
 	public function packs( $id_product = 0 ){
 
+		// pack presentations carry purchase costs: only the purchase / inventory screens (admin) read them
+		if( !$this->is_admin() ){
+			echo json_encode( array( 'packs' => array() ) );
+			return;
+		}
+
 		echo json_encode( array( 'packs' => $this->products_mdl->getPacks( (int)$id_product ) ) );
 	}
 

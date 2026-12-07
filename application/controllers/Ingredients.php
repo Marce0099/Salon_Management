@@ -584,7 +584,7 @@ class Ingredients extends Admin_Controller{
 		$p = $this->db->where('id_product', (int) $id_product)->where('active', 1)->get('products')->row();
 		if( !$p ){
 			$this->session->set_userdata('view_data', array('status' => array('class' => 'error', 'message' => 'Platillo inválido')));
-			redirect('services');
+			redirect($this->is_admin() ? 'services' : 'floor');
 		}
 
 		$recipe = $this->ingredients_mdl->recipe($id_product);

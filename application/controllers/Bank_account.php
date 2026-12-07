@@ -5,6 +5,12 @@ class Bank_account extends Admin_Controller{
 	public function __construct(){
 
 		parent::__construct();
+
+		// admin-only (the menu hides it from waiters; the server must refuse too): bank accounts
+		if( !$this->is_admin() ){
+			echo "No se encontro resultado para esta pagina";
+			exit;
+		}
 		$this->load->model('bank_account_mdl');
 	}
 

@@ -28,7 +28,7 @@ Internal point-of-sale for a restaurant in Nicaragua (originally a salon/cosmeti
 
 **Web access is an allow list** (root `.htaccess`): only `index.php`, `favicon.ico`, static files under `assets/`, and pdf/images under `uploads/` and `orders_pdf/` are served; a new public file type or folder must be added there. Check with `php tools/test_web_access.php`.
 
-No build step. Start Apache + MySQL from XAMPP, open `http://localhost/`. Default route `login`. No automated tests: verify in the browser (resize_window does not change the viewport in Chrome automation; use a 390px iframe to emulate a phone). PHP lint: `C:\xampp\php\php.exe -l file`.
+No build step. Start Apache + MySQL from XAMPP, open `http://localhost/`. Default route `login`. **Regression net (S2):** `C:\xampp\php\php.exe tools\test_all.php` (money/equal split, stock + parallel sends, cash sessions, role matrix; runs on the scratch DB `restaurant_test`, never the live one; `--fast` skips the 1-minute role matrix; `tools\mutation_check.php` proves the tests catch re-injected bugs; details `.claude/docs/qa_s2_regression.md`). A NEW public controller method MUST get a role in `tools/lib/roles_expected.php` or the net fails. The UI still needs the browser: verify (resize_window does not change the viewport in Chrome automation; use a 390px iframe to emulate a phone). PHP lint: `C:\xampp\php\php.exe -l file`.
 
 ## Working agreements
 

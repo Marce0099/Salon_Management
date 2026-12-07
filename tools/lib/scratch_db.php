@@ -1,0 +1,38 @@
+<?php
+/** Builds the scratch database from the live schema (structure + reference rows). Only ever touches a database whose name ends in _test. */
+
+function scratch_db_ensure($root, $testDb, $live){
+
+	require_once $root.'/application/config/env.php';
+	if( $live === $testDb ){ exit("Refusing: scratch DB equals the live DB\n"); }
+
+	$pdo = new PDO('mysql:host='.app_env('DB_HOSTNAME', 'localhost').';port='.app_env('DB_PORT', '3306'), app_env('DB_USERNAME'), app_env('DB_PASSWORD'),
+		array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
+
+	$exists = $pdo->query('SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '.$pdo->quote($testDb))->fetchColumn() > 0;
+	$stale  = FALSE;
+	if( $exists ){
+		// rebuild when the live schema has tables the scratch one lacks (new migration)
+		$a = $pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '.$pdo->quote($live))->fetchColumn();
+		$b = $pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '.$pdo->quote($testDb))->fetchColumn();
+		$stale = ($a != $b);
+	}
+	if( $exists && !$stale && !getenv('TEST_REBUILD') ){ return; }
+
+	$bin = 'C:/xampp/mysql/bin/';
+	$auth = ' -h '.escapeshellarg(app_env('DB_HOSTNAME', 'localhost')).' -u '.escapeshellarg(app_env('DB_USERNAME')).(app_env('DB_PASSWORD') !== '' ? ' -p'.escapeshellarg(app_env('DB_PASSWORD')) : '');
+	$pdo->exec('DROP DATABASE IF EXISTS `'.$testDb.'`');
+	$pdo->exec('CREATE DATABASE `'.$testDb.'` CHARACTER SET utf8 COLLATE utf8_general_ci');
+	$tmp = sys_get_temp_dir().DIRECTORY_SEPARATOR.'scratch_'.getmypid().'.sql';
+
+	// structure + routines/triggers, then data of the reference tables only
+	$ref = array('settings', 'dollar_exchange', 'service_category', 'products');
+	$cmd = $bin.'mysqldump'.$auth.' --default-character-set=utf8mb4 --routines --triggers --no-data '.escapeshellarg($live).' > '.escapeshellarg($tmp);
+	exec($cmd, $o, $rc); if( $rc ){ exit("mysqldump failed\n"); }
+	$cmd = $bin.'mysqldump'.$auth.' --default-character-set=utf8mb4 --no-create-info --skip-triggers '.escapeshellarg($live).' '.implode(' ', $ref).' >> '.escapeshellarg($tmp);
+	exec($cmd, $o, $rc); if( $rc ){ exit("mysqldump (data) failed\n"); }
+	exec($bin.'mysql'.$auth.' --default-character-set=utf8mb4 '.escapeshellarg($testDb).' < '.escapeshellarg($tmp), $o, $rc);
+	@unlink($tmp);
+	if( $rc ){ exit("loading scratch DB failed\n"); }
+	fwrite(STDERR, "scratch DB `$testDb` rebuilt from `$live`\n");
+}

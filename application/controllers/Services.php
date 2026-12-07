@@ -5,6 +5,12 @@ class Services extends Admin_Controller{
 	public function __construct(){
 
 		parent::__construct();
+
+		// admin-only (the menu hides it from waiters; the server must refuse too): dish list with costs
+		if( !$this->is_admin() ){
+			echo "No se encontro resultado para esta pagina";
+			exit;
+		}
 	}
 
 	public function index(){

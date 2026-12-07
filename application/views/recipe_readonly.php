@@ -1,6 +1,6 @@
 <?php $n = function($x){ return rtrim(rtrim(number_format((float) $x, 3, '.', ''), '0'), '.'); }; ?>
 <h3 class="section-title">Receta: <?php echo htmlspecialchars($product->name); ?></h3>
-<p><a href="<?php echo base_url('services'); ?>">Volver a platillos</a></p>
+<p><a href="javascript:history.back()">Volver</a></p>
 
 <?php if( empty($recipe) ) : ?>
 <p class="alert alert-info">Este platillo aún no tiene receta.</p>
