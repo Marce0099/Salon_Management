@@ -123,6 +123,23 @@
 	        </div>
         </div>
 	</div>
+	<?php $kps = isset($kitchen_printers) ? $kitchen_printers : array(); $cur_pr = $product ? (int) $product->id_printer : 0; ?>
+	<div class="form-group" id="printer-group">
+		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="id_printer">Impresora de comandas:
+        </label>
+		<div class="col-md-4 col-sm-6 col-xs-12">
+            <select name="id_printer" id="id_printer" class="form-control">
+            	<option value="">Según la categoría (o la predeterminada)</option>
+            	<?php foreach( $kps as $kp ) : ?>
+            	<option value="<?php echo (int) $kp->id_printer; ?>"<?php echo $cur_pr === (int) $kp->id_printer ? ' selected' : ''; ?>><?php echo htmlspecialchars($kp->name); ?></option>
+            	<?php endforeach; ?>
+            	<?php if( $cur_pr && !in_array($cur_pr, array_map(function($k){ return (int) $k->id_printer; }, $kps), TRUE) ) : ?>
+            	<option value="" selected>(la impresora asignada ya no está activa: se usa la de la categoría)</option>
+            	<?php endif; ?>
+            </select>
+            <p class="help-block">Ej.: una cerveza a la impresora del bar aunque su categoría imprima en cocina.</p>
+        </div>
+	</div>
 	<div class="form-group" id="commission">
 		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="commisssion_rate">Comision (%):
         </label>
@@ -252,6 +269,11 @@
 		}
 	}
 	$('#is_bundle').on('ifChanged change', toggleBundle);
+
+	/* the printer only matters when the product prints a comanda */
+	function togglePrinter(){ $('#printer-group').toggleClass('hide', !$('#prints_kitchen').prop('checked')); }
+	$('#prints_kitchen').on('ifChanged change', togglePrinter);
+	$(togglePrinter);
 
 	$(document).ready(function() {
 		togglePacks($('#packs-group'));
@@ -410,6 +432,7 @@
 		        		$('#form input, #form textarea').not(':checkbox, :radio').val('');
 			        	$('#packs-list').empty();
 			        	$('#bundle_base').val('');
+			        	$('#id_printer').val('');
 			        	if( $('#is_bundle').prop('checked') ){ $('#is_bundle').iCheck('uncheck'); }
 			        	toggleBundle();
 

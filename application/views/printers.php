@@ -30,7 +30,8 @@
 		<tr>
 			<td><?php echo htmlspecialchars($p->name); ?></td>
 			<td><?php echo $p->role === 'kitchen' ? 'Cocina (comandas)' : 'Recibos (factura)'; ?>
-				<?php if( $p->role === 'kitchen' ) : ?><br><small class="text-muted"><?php echo $p->categories ? htmlspecialchars($p->categories) : ''; ?><?php echo (int) $p->id_printer === $default_kitchen ? ($p->categories ? ' + ' : '').'el resto (predeterminada)' : ''; ?></small><?php endif; ?></td>
+				<?php if( $p->role === 'kitchen' ) : ?><br><small class="text-muted"><?php echo $p->categories ? htmlspecialchars($p->categories) : ''; ?><?php echo (int) $p->id_printer === $default_kitchen ? ($p->categories ? ' + ' : '').'el resto (predeterminada)' : ''; ?></small>
+				<?php if( (int) $p->n_products ) : ?><br><small class="text-muted js-printer-products">Productos: <?php echo htmlspecialchars($p->products).( (int) $p->n_products > 5 ? ' y '.((int) $p->n_products - 5).' más' : '' ); ?></small><?php endif; ?><?php endif; ?></td>
 			<td><?php if( $p->conn_type === 'network' ) : ?>Red: <?php echo htmlspecialchars($p->address).':'.(int) $p->port; ?>
 				<?php elseif( $p->conn_type === 'agent' ) : ?>Estación <b><?php echo htmlspecialchars((string) $p->agent_name); ?></b> <?php echo (int) $p->agent_online ? '<span class="label label-success">en línea</span>' : '<span class="label label-warning">desconectada</span>'; ?><br><small class="text-muted"><?php echo htmlspecialchars($p->address); ?></small>
 				<?php else : ?>Windows: <?php echo htmlspecialchars($p->address); ?><?php endif; ?></td>

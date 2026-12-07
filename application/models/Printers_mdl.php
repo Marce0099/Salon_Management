@@ -13,7 +13,9 @@ class Printers_mdl extends CI_Model{
 		return $this->db->query('SELECT p.*, a.name AS agent_name, (a.last_seen_at >= NOW() - INTERVAL 45 SECOND) AS agent_online,
 				(SELECT COUNT(*) FROM print_jobs j WHERE j.id_printer = p.id_printer AND j.status = "failed") AS n_failed,
 				(SELECT j.status FROM print_jobs j WHERE j.id_printer = p.id_printer ORDER BY j.id_job DESC LIMIT 1) AS last_status,
-				(SELECT GROUP_CONCAT(c.name_category ORDER BY c.name_category SEPARATOR ", ") FROM service_category c WHERE c.id_printer = p.id_printer) AS categories
+				(SELECT GROUP_CONCAT(c.name_category ORDER BY c.name_category SEPARATOR ", ") FROM service_category c WHERE c.id_printer = p.id_printer) AS categories,
+				(SELECT COUNT(*) FROM products x WHERE x.id_printer = p.id_printer AND x.active = 1) AS n_products,
+				(SELECT SUBSTRING_INDEX(GROUP_CONCAT(x.name ORDER BY x.name SEPARATOR ", "), ", ", 5) FROM products x WHERE x.id_printer = p.id_printer AND x.active = 1) AS products
 			FROM printers p LEFT JOIN print_agents a ON a.id_agent = p.id_agent WHERE p.active = ? ORDER BY p.role, p.name', array($inactive ? 0 : 1))->result();
 	}
 

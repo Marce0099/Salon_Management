@@ -119,10 +119,12 @@ class Printing{
 			$printers[(int) $p->id_printer] = $p;
 		}
 
-		$sql = 'SELECT p.id_product, c.id_printer FROM products p LEFT JOIN service_category c ON c.id_service_category = p.id_service_category WHERE p.id_product IN ('.implode(',', $ids).')';
+		// product's own printer (migration 038) > its category's printer > default; an inactive / non-kitchen one is skipped
+		$sql = 'SELECT p.id_product, p.id_printer AS product_printer, c.id_printer AS category_printer FROM products p LEFT JOIN service_category c ON c.id_service_category = p.id_service_category WHERE p.id_product IN ('.implode(',', $ids).')';
 		foreach( $this->CI->db->query($sql)->result() as $r ){
-			$id_printer = (int) $r->id_printer;
-			$out[(int) $r->id_product] = ($id_printer && isset($printers[$id_printer])) ? $printers[$id_printer] : $default;
+			$pp = (int) $r->product_printer;
+			$cp = (int) $r->category_printer;
+			$out[(int) $r->id_product] = ($pp && isset($printers[$pp])) ? $printers[$pp] : (($cp && isset($printers[$cp])) ? $printers[$cp] : $default);
 		}
 
 		foreach( $ids as $id ){

@@ -320,6 +320,24 @@ class Products extends Admin_Controller{
 		}
 	}
 
+	/** "Impresora de comandas" of the product form: '' = by category / default (NULL), else an ACTIVE kitchen printer. Never trusts a raw post. */
+	private function resolvePrinter( &$data ){
+
+		$v = isset($data['id_printer']) ? $data['id_printer'] : '';
+		unset($data['id_printer']);
+
+		if( $v === '' || $v === NULL ){
+			$data['id_printer'] = NULL;
+			return;
+		}
+
+		if( !is_string($v) || !ctype_digit($v) || !$this->db->where(array('id_printer' => (int) $v, 'role' => 'kitchen', 'active' => 1))->get('printers')->row() ){
+			throw new Exception('Impresora de comandas inválida');
+		}
+
+		$data['id_printer'] = (int) $v;
+	}
+
 	private function resolveServiceCategory( $data ){
 
 		if( empty($data['id_service_category']) ){
@@ -503,6 +521,7 @@ class Products extends Admin_Controller{
 
 					$data['id_service_category'] = $this->resolveServiceCategory( $data );
 					$this->normalizeStockAlertThreshold( $data );
+					$this->resolvePrinter( $data );
 					if( $this->extractBundle( $data ) ){ $packs = array(); } // a sale pack is never purchased: no purchase presentations
 
 					$this->db->trans_begin();
@@ -560,6 +579,7 @@ class Products extends Admin_Controller{
 		$view_data['providers'] = $this->db->get('providers')->result();
 		$view_data['packs'] = isset($view_data['product']) ? $this->products_mdl->getPacks($view_data['product']->id_product) : array();
 		$view_data['bundle_bases'] = $this->products_mdl->bundleBases( isset($view_data['product']) ? $view_data['product']->id_product : 0 );
+		$view_data['kitchen_printers'] = $this->db->where(array('role' => 'kitchen', 'active' => 1))->order_by('id_printer')->get('printers')->result();
 		$this->content_data = $view_data;
 		$this->renderPanel('form_products');
 	}
@@ -611,6 +631,7 @@ class Products extends Admin_Controller{
 					$data['id_service_category'] = $this->resolveServiceCategory( $data );
 					$this->normalizeStockAlertThreshold( $data );
 					unset($data['stock']); // stock is never edited here (only the "agregar stock" action / purchases)
+					$this->resolvePrinter( $data );
 					if( $this->extractBundle( $data, $view_data['product'] ) ){ $packs = array(); }
 
 					$this->db->trans_begin();
