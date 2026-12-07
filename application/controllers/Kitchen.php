@@ -36,7 +36,7 @@ class Kitchen extends Admin_Controller{
 		foreach( $this->kitchen_mdl->menu() as $m ){
 			if( $m->stocked ){
 				$avail[$m->id] = (int) $m->available;
-				$stock[$m->id] = array('base' => $m->base, 'rec' => $m->rec);
+				$stock[$m->id] = array('base' => $m->base, 'rec' => $m->rec, 'sk' => $m->sk, 'mu' => $m->mu, 'su' => $m->su);
 			}
 		}
 
@@ -117,8 +117,10 @@ class Kitchen extends Admin_Controller{
 		foreach( $raw as $r0 ){
 			if( isset($r0['id_product'], $r0['modifiers']) && is_array($r0['modifiers']) && count($r0['modifiers']) ){ $has_mods[(int) $r0['id_product']] = TRUE; }
 		}
-		$asked = array(); // qty per stocked product across lines
+		$asked = array(); // units per STOCK TARGET across lines (a sale pack counts bundle_units units of its base)
 		$asked_recipe = array(); // portions per recipe dish across lines
+		$ids0 = array(); foreach( $raw as $r0 ){ if( isset($r0['id_product']) && is_scalar($r0['id_product']) ){ $ids0[] = (int) $r0['id_product']; } }
+		$targets = $this->kitchen_mdl->stockTargets($ids0);
 
 		foreach( $raw as $r ){
 
@@ -150,11 +152,14 @@ class Kitchen extends Admin_Controller{
 				$this->fail($mod_err);
 			}
 
-			if( !$p->is_service ){
-				$asked[(int) $p->id_product] = (isset($asked[(int) $p->id_product]) ? $asked[(int) $p->id_product] : 0) + $qty;
-				$avail = $this->kitchen_mdl->available($p->id_product);
-				if( $asked[(int) $p->id_product] > $avail ){
-					$this->failStock('Stock insuficiente de '.$p->name.' (disponible: '.$avail.')');
+			if( isset($targets[(int) $p->id_product]) ){
+				list($sid, $mult) = $targets[(int) $p->id_product];
+				$asked[$sid] = (isset($asked[$sid]) ? $asked[$sid] : 0) + $qty * $mult;
+				$units = (int) $this->kitchen_mdl->available($sid); // the stock target is a plain stocked product
+				if( $asked[$sid] > $units ){
+					$this->failStock($mult > 1
+						? 'Stock insuficiente de '.$p->name.': el pedido necesita '.$asked[$sid].' unidades del producto base y quedan '.$units
+						: 'Stock insuficiente de '.$p->name.' (disponible: '.$units.')');
 				}
 			}
 

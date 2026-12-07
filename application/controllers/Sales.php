@@ -23,6 +23,7 @@ class Sales extends Admin_Controller{
 		$this->load->model('cash_mdl');
 		$this->load->model('payments_mdl');
 		$this->load->model('bank_account_mdl');
+		$this->load->model('products_mdl');
 	}
 
 	private function format_columns( $col_1, $col_2, $col_3 ){
@@ -510,10 +511,11 @@ class Sales extends Admin_Controller{
 
 				$product = $sale_products_cache[$i];
 
-				if( !$bill_ctx && !$product->is_service && $product->stock < $quantities[$i] ){
+				$sellable = $bill_ctx ? NULL : $this->products_mdl->sellableStock($product); // a sale pack: whole packs its base covers
+				if( $sellable !== NULL && $sellable < $quantities[$i] ){
 
 					$response['type'] = 'error';
-					$response['message'] = 'Stock insuficiente para "'.$product->name.'" (disponible: '.$product->stock.')';
+					$response['message'] = 'Stock insuficiente para "'.$product->name.'" (disponible: '.$sellable.')';
 					echo json_encode($response);
 					exit();
 				}

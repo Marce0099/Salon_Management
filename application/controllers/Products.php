@@ -16,7 +16,8 @@ class Products extends Admin_Controller{
 
 		$this->load->library('easysearch');
 
-		$search['query'] = 'select products.*, providers.provider from products left outer join providers using(id_provider)';
+		// sale packs show their base instead of a stock of their own (subquery: a join would make the filter columns ambiguous)
+		$search['query'] = 'select products.*, providers.provider, (select b.name from products b where b.id_product = products.bundle_of) as bundle_base_name from products left outer join providers using(id_provider)';
 		$search['order_by'] = array( 'id_product' => 'desc' );
 		$search['group_by'] = array( 'id_product' );
 		$search['return_as'] = 'products';
@@ -331,6 +332,61 @@ class Products extends Admin_Controller{
 		return $exists ? $data['id_service_category'] : NULL;
 	}
 
+	/**
+	 * Reads and validates the "Paquete de venta" fields (removes the raw ones from $data, sets bundle_of / bundle_units).
+	 * A bundle: not a dish, base = active stocked non-bundle product other than itself, 2..1000 units, and it holds no stock of
+	 * its own (refused while it still has some, so nothing is stranded). A product that is the base of active packs cannot
+	 * become a pack or a dish (one level only).
+	 */
+	private function extractBundle( &$data, $current = NULL ){
+
+		$on    = !empty($data['is_bundle']);
+		$base  = isset($data['bundle_base']) ? $data['bundle_base'] : '';
+		$units = isset($data['bundle_qty']) ? $data['bundle_qty'] : '';
+		unset($data['is_bundle'], $data['bundle_base'], $data['bundle_qty'], $data['bundle_of'], $data['bundle_units']);
+
+		$id = $current ? (int) $current->id_product : 0;
+
+		if( $id && ( $on || !empty($data['is_service']) ) ){
+			$kids = $this->db->query('SELECT name FROM products WHERE bundle_of = ? AND active = 1 LIMIT 1', array($id))->row();
+			if( $kids ){
+				throw new Exception('Este producto es la base del paquete "'.$kids->name.'": no puede ser paquete ni platillo');
+			}
+		}
+
+		if( !$on ){
+			$data['bundle_of'] = NULL;
+			$data['bundle_units'] = NULL;
+			return FALSE;
+		}
+
+		if( !empty($data['is_service']) ){
+			throw new Exception('Un platillo no puede ser paquete de venta');
+		}
+		if( !is_string($base) || !ctype_digit($base) || !is_string($units) || !ctype_digit($units) ){
+			throw new Exception('Elija el producto base y las unidades del paquete');
+		}
+		if( (int) $units < 2 || (int) $units > 1000 ){
+			throw new Exception('Las unidades del paquete deben estar entre 2 y 1000');
+		}
+
+		$b = $this->db->query('SELECT id_product, is_service, active, bundle_of, barcode FROM products WHERE id_product = ?', array((int) $base))->row();
+		if( !$b || !(int) $b->active || (int) $b->is_service || $b->bundle_of !== NULL || (int) $b->id_product === $id || $b->barcode === 'SPLIT-CONSUMO' ){
+			throw new Exception('Producto base inválido: debe ser un producto con inventario que no sea paquete');
+		}
+
+		if( $current && (int) $current->stock !== 0 && $current->bundle_of === NULL ){
+			throw new Exception('El producto tiene '.(int) $current->stock.' en stock: ajústelo a 0 antes de convertirlo en paquete');
+		}
+
+		$data['bundle_of'] = (int) $b->id_product;
+		$data['bundle_units'] = (int) $units;
+		$data['stock'] = 0;
+		$data['stock_alert_threshold'] = NULL;
+
+		return TRUE;
+	}
+
 	// Reads and validates the "Presentaciones" rows posted with the product form (removes them from $data).
 	private function extractPacks( &$data, $id_product = NULL ){
 
@@ -447,6 +503,7 @@ class Products extends Admin_Controller{
 
 					$data['id_service_category'] = $this->resolveServiceCategory( $data );
 					$this->normalizeStockAlertThreshold( $data );
+					if( $this->extractBundle( $data ) ){ $packs = array(); } // a sale pack is never purchased: no purchase presentations
 
 					$this->db->trans_begin();
 					$id_product = $this->products_mdl->save( $data );
@@ -502,6 +559,7 @@ class Products extends Admin_Controller{
 
 		$view_data['providers'] = $this->db->get('providers')->result();
 		$view_data['packs'] = isset($view_data['product']) ? $this->products_mdl->getPacks($view_data['product']->id_product) : array();
+		$view_data['bundle_bases'] = $this->products_mdl->bundleBases( isset($view_data['product']) ? $view_data['product']->id_product : 0 );
 		$this->content_data = $view_data;
 		$this->renderPanel('form_products');
 	}
@@ -552,6 +610,8 @@ class Products extends Admin_Controller{
 
 					$data['id_service_category'] = $this->resolveServiceCategory( $data );
 					$this->normalizeStockAlertThreshold( $data );
+					unset($data['stock']); // stock is never edited here (only the "agregar stock" action / purchases)
+					if( $this->extractBundle( $data, $view_data['product'] ) ){ $packs = array(); }
 
 					$this->db->trans_begin();
 					$this->products_mdl->edit( $id_product, $data );
@@ -731,6 +791,11 @@ class Products extends Admin_Controller{
 				throw new Exception('Producto inválido');
 			}
 
+			if( $product->bundle_of ){
+
+				throw new Exception('Es un paquete de venta: ajuste el stock de su producto base');
+			}
+
 			$stock = $this->products_mdl->addStock($id_product,$quantity);
 
 			$data['message'] = 'Stock del producto actualizado';
@@ -769,10 +834,11 @@ class Products extends Admin_Controller{
 			for( $i=0; $i < count($id_products); $i++ ){
 
 				$p = $this->products_mdl->getProduct($id_products[$i]);
+				$sellable = $p ? $this->products_mdl->sellableStock($p) : 0;
 
-				if( !$p->is_service && $p->stock < $quantities[$i] ){
+				if( !$p || ( $sellable !== NULL && $sellable < $quantities[$i] ) ){
 
-					$data['message'] = '<p>'.$p->name.'</p>La cantidad seleccionada es mayor que el stock disponible ('.$p->stock.')';
+					$data['message'] = '<p>'.($p ? htmlspecialchars($p->name) : '').'</p>La cantidad seleccionada es mayor que el stock disponible ('.(int) $sellable.')';
 					$data['type'] = 'error';
 
 					echo json_encode($data);

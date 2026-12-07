@@ -170,10 +170,18 @@
 		for( k in want ){ want[k] = Math.min(want[k], recOf(p, k).q); }
 		return want;
 	}
+	/* units of stock key sk taken by the cart, counting $lines for product p instead of p's own cart lines (a sale pack = mu units of its base) */
+	function unitsOn(sk, p, lines){
+		var u = 0;
+		$.each(cart, function(_, l){ var q = prod(l.id); if( q && q.id !== p.id && q.sk === sk ){ u += l.qty * (q.mu || 1); } });
+		$.each(lines, function(_, l){ u += l.qty * (p.mu || 1); });
+		return u;
+	}
 	function fitsLines(p, lines){
 		var tot = 0, need = {};
 		$.each(lines, function(_, l){ tot += l.qty; });
 		if( p.base !== null && p.base !== undefined && tot > p.base ){ return false; }
+		if( p.sk !== null && p.sk !== undefined && p.su !== null && p.su !== undefined && unitsOn(p.sk, p, lines) > p.su ){ return false; }
 		if( !p.rec || !p.rec.length ){ return true; }
 		$.each(lines, function(_, l){
 			var rem = remOf(p, l.mods);
@@ -357,7 +365,7 @@
 		$.each(MENU, function(_, p){
 			if( p.stocked && av[p.id] !== undefined ){
 				p.available = av[p.id];
-				if( stock && stock[p.id] ){ p.base = stock[p.id].base; p.rec = stock[p.id].rec; }
+				if( stock && stock[p.id] ){ p.base = stock[p.id].base; p.rec = stock[p.id].rec; p.sk = stock[p.id].sk; p.mu = stock[p.id].mu; p.su = stock[p.id].su; }
 			}
 		});
 		// trim the plain lines of each product until what is left fits; modified lines stay (flagged) so the waiter can adjust them
