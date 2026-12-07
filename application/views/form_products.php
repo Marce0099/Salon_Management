@@ -56,7 +56,7 @@
         </div>
 	</div>
 	<?php if( !$product ) : ?>
-	<div class="form-group">
+	<div class="form-group" id="stock-group">
 		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="stock">Stock:
         </label>
 		<div class="col-md-2 col-sm-3 col-xs-8">
@@ -85,6 +85,32 @@
 	        	<label style="padding-left: 0;">
 	        		<input type="checkbox" class="flat flat-green" name="is_service" value="1" id="is_service" <?php if( $product && $product->is_service ){ echo 'checked'; } ?>> Platillo preparado al momento (sin inventario)
 	        	</label>
+	        </div>
+        </div>
+	</div>
+	<?php $is_bundle = $product && $product->bundle_of !== NULL; ?>
+	<div class="form-group" id="bundle-group">
+		<div class="col-md-offset-3 col-sm-offset-3 col-md-9 col-sm-9 col-xs-12">
+            <div class="checkbox">
+	        	<label style="padding-left: 0;">
+	        		<input type="checkbox" class="flat flat-green" name="is_bundle" value="1" id="is_bundle" <?php echo $is_bundle ? 'checked' : ''; ?>> Paquete de venta (se vende como N unidades de otro producto)
+	        	</label>
+	        </div>
+	        <div id="bundle-fields" class="row" style="margin-top:8px;<?php echo $is_bundle ? '' : ' display:none;'; ?>">
+	        	<div class="col-sm-6 col-xs-12" style="margin-bottom:6px;">
+	        		<label for="bundle_base" style="font-weight:normal;">Producto base</label>
+	        		<select name="bundle_base" id="bundle_base" class="form-control"<?php echo $is_bundle ? '' : ' disabled'; ?>>
+	        			<option value="">---</option>
+	        			<?php foreach( (isset($bundle_bases) ? $bundle_bases : array()) as $bb ) : ?>
+	        			<option value="<?php echo (int) $bb->id_product; ?>"<?php echo ( $is_bundle && (int) $product->bundle_of === (int) $bb->id_product ) ? ' selected' : ''; ?>><?php echo htmlspecialchars($bb->name); ?> (stock <?php echo (int) $bb->stock; ?>)</option>
+	        			<?php endforeach; ?>
+	        		</select>
+	        	</div>
+	        	<div class="col-sm-3 col-xs-6">
+	        		<label for="bundle_qty" style="font-weight:normal;">Unidades</label>
+	        		<input type="text" inputmode="numeric" name="bundle_qty" id="bundle_qty" class="form-control" data-parsley-type="integer" data-parsley-min="2" data-parsley-max="1000" value="<?php echo $is_bundle ? (int) $product->bundle_units : ''; ?>"<?php echo $is_bundle ? '' : ' disabled'; ?>>
+	        	</div>
+	        	<p class="help-block col-xs-12">No tiene stock propio: cada venta descuenta las unidades del producto base y deja de estar disponible cuando el base no alcanza. Ej.: "Six-pack Toña" = 6 x Toña.</p>
 	        </div>
         </div>
 	</div>
@@ -209,11 +235,30 @@
 		$(this).closest('.pack-row').remove();
 	});
 
+	/* sale pack: no own stock, no purchase presentations, no stock alert; never a dish */
+	function toggleBundle(){
+		var on = $('#is_bundle').prop('checked') && !system.is_service;
+		$('#bundle-group').toggleClass('hide', system.is_service);
+		$('#bundle-fields').toggle(on);
+		$('#bundle_base, #bundle_qty').prop('disabled', !on);
+		if( on ){
+			$('#stock-group, #stock-alert-group, #packs-group').addClass('hide');
+			$('#stock-group input, #stock_alert_threshold, #packs-group input').prop('disabled', true);
+		}
+		else if( !system.is_service ){
+			$('#stock-group, #stock-alert-group, #packs-group').removeClass('hide');
+			$('#stock-group input, #stock_alert_threshold').prop('disabled', false);
+			$('#packs-list input').prop('disabled', false);
+		}
+	}
+	$('#is_bundle').on('ifChanged change', toggleBundle);
+
 	$(document).ready(function() {
 		togglePacks($('#packs-group'));
 		toggleCommission($('#commission'));
 		toggleServiceCategory($('#service-category-group'));
 		toggleStockAlert($('#stock-alert-group'));
+		toggleBundle();
 
 		var params = new URLSearchParams(window.location.search);
 
@@ -232,6 +277,7 @@
 		toggleServiceCategory($('#service-category-group'));
 		toggleStockAlert($('#stock-alert-group'));
 		togglePacks($('#packs-group'));
+		toggleBundle();
 	});
 
 	var _categoryTimer = null;
@@ -360,8 +406,12 @@
 
 		        	if( data.type == 'success' && !data.edit ){
 
-		        		$('#form input, #form textarea').val('');
+		        		// text fields only: blanking a checkbox's value made the next save post prints_kitchen = "" (= not printed)
+		        		$('#form input, #form textarea').not(':checkbox, :radio').val('');
 			        	$('#packs-list').empty();
+			        	$('#bundle_base').val('');
+			        	if( $('#is_bundle').prop('checked') ){ $('#is_bundle').iCheck('uncheck'); }
+			        	toggleBundle();
 
 		        		var urlParams = new URLSearchParams(window.location.search);
 

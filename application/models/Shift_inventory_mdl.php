@@ -71,7 +71,7 @@ class Shift_inventory_mdl extends CI_Model{
 	/** Active non-service product + its packs, for validating a line. */
 	private function product($id){
 
-		return $this->db->query('SELECT id_product, barcode, name FROM products WHERE id_product = ? AND active = 1 AND is_service = 0', array((int) $id))->row();
+		return $this->db->query('SELECT id_product, barcode, name FROM products WHERE id_product = ? AND active = 1 AND is_service = 0 AND bundle_of IS NULL', array((int) $id))->row();
 	}
 
 	// ---------- transactions ----------

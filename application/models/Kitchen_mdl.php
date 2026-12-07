@@ -27,8 +27,9 @@ class Kitchen_mdl extends CI_Model{
 	public function menu(){
 
 		$sql = 'SELECT p.id_product AS id, p.name, p.price_sell_cor, p.is_service, p.stock, p.prints_kitchen,
-					IFNULL(p.id_service_category, 0) AS cat
-				FROM products p WHERE p.active = 1 AND (p.barcode IS NULL OR p.barcode <> "SPLIT-CONSUMO") ORDER BY p.name';
+					IFNULL(p.id_service_category, 0) AS cat, p.bundle_of, p.bundle_units, b.stock AS base_stock, b.active AS base_active
+				FROM products p LEFT JOIN products b ON b.id_product = p.bundle_of
+				WHERE p.active = 1 AND (p.barcode IS NULL OR p.barcode <> "SPLIT-CONSUMO") ORDER BY p.name';
 
 		$rows = $this->db->query($sql)->result();
 
@@ -41,8 +42,18 @@ class Kitchen_mdl extends CI_Model{
 			$r->id    = (int) $r->id;
 			$r->price = (float) $r->price_sell_cor;
 			$r->stocked = !$r->is_service;
-			$r->available = $r->stocked ? max(0, (int) $r->stock) : NULL;
-			$r->base = $r->available; // product stock only (NULL for dishes); the recipe part is in rec
+			// stock key: the product whose units this one consumes (sk), units per unit (mu) and that product's stock (su).
+			// A sale pack (bundle) consumes mu units of its base; the order screen sums units per sk across ALL cart lines.
+			if( $r->bundle_of !== NULL && (int) $r->bundle_units >= 2 ){
+				$r->sk = (int) $r->bundle_of; $r->mu = (int) $r->bundle_units; $r->su = (int) $r->base_active ? max(0, (int) $r->base_stock) : 0;
+				$r->stocked = TRUE;
+				$r->available = intdiv($r->su, $r->mu);
+			}
+			else{
+				$r->sk = $r->stocked ? $r->id : NULL; $r->mu = 1; $r->su = $r->stocked ? max(0, (int) $r->stock) : NULL;
+				$r->available = $r->stocked ? max(0, (int) $r->stock) : NULL;
+			}
+			$r->base = $r->available; // product stock only, in units of THIS product (NULL for dishes); the recipe part is in rec
 			$r->mods = isset($mods[$r->id]) ? $mods[$r->id] : array();
 			$r->rec = array();
 
@@ -54,7 +65,7 @@ class Kitchen_mdl extends CI_Model{
 				$r->available = $r->available === NULL ? $portions : min($r->available, $portions);
 			}
 
-			unset($r->price_sell_cor, $r->stock, $r->is_service);
+			unset($r->price_sell_cor, $r->stock, $r->is_service, $r->bundle_of, $r->bundle_units, $r->base_stock, $r->base_active);
 		}
 
 		return $rows;
@@ -71,7 +82,27 @@ class Kitchen_mdl extends CI_Model{
 		$p = $this->product($id_product);
 		if( !$p || $p->is_service ){ return NULL; }
 
-		return max(0, (int) $p->stock);
+		$this->load->model('products_mdl');
+		return max(0, (int) $this->products_mdl->sellableStock($p));
+	}
+
+	/**
+	 * Stock target of each product: array(id => array(stock_id, units_per_unit)). A sale pack takes its base x bundle_units,
+	 * a stocked product itself x 1; dishes are left out (no product stock).
+	 */
+	public function stockTargets($ids){
+
+		$this->load->model('products_mdl');
+		$bundles = Products_mdl::stockTargets($this->db, $ids);
+		$ids = array_values(array_filter(array_map('intval', (array) $ids)));
+		$out = array();
+		if( !$ids ){ return $out; }
+		foreach( $this->db->query('SELECT id_product, is_service FROM products WHERE id_product IN ('.implode(',', $ids).')')->result() as $r ){
+			$id = (int) $r->id_product;
+			if( isset($bundles[$id]) ){ $out[$id] = array($bundles[$id][0], $bundles[$id][1]); }
+			elseif( !(int) $r->is_service ){ $out[$id] = array($id, 1); }
+		}
+		return $out;
 	}
 
 	/** Portions of a product that its recipe's ingredient stock covers; NULL when it has no recipe. */
@@ -85,6 +116,9 @@ class Kitchen_mdl extends CI_Model{
 
 	/** Recipe rows read by the last takeStock(): array(id_product => rows). Used to log the per-line ingredient movements. */
 	private $cur_recipes = array();
+
+	/** Stock targets of the last takeStock(): array(id_product => array(stock_id, mult)), snapshotted on each order line. */
+	private $cur_stock = array();
 
 	/** Set by createOrder(): id of the EXISTING order when the request key had already been used (nothing was created), else 0. */
 	public $duplicate_of = 0;
@@ -112,7 +146,7 @@ class Kitchen_mdl extends CI_Model{
 		$out = array('products' => array(), 'ingredients' => array());
 
 		if( $pids ){
-			$rows = $this->db->query('SELECT id_product, is_service, stock FROM products WHERE id_product IN ('.implode(',', $pids).') ORDER BY id_product FOR UPDATE')->result();
+			$rows = $this->db->query('SELECT id_product, is_service, stock, active FROM products WHERE id_product IN ('.implode(',', $pids).') ORDER BY id_product FOR UPDATE')->result();
 			foreach( $rows as $r ){ $out['products'][(int) $r->id_product] = $r; }
 		}
 		if( $iids ){
@@ -132,14 +166,23 @@ class Kitchen_mdl extends CI_Model{
 
 		$this->short_ingredient = '';
 
-		$need_p = array();
 		$ids = array();
+		foreach( $lines as $l ){ $ids[] = (int) $l['id_product']; }
+
+		// product stock is needed by STOCK TARGET: a sale pack consumes bundle_units of its base (read before the locks; the snapshot
+		// written per line is exactly what is taken here, so a later edit of the pack never changes what a void gives back)
+		$this->cur_stock = $this->stockTargets($ids);
+		$need_p = array();
+		$lock_ids = $ids;
 		foreach( $lines as $l ){
-			$ids[] = (int) $l['id_product'];
-			$need_p[(int) $l['id_product']] = (isset($need_p[(int) $l['id_product']]) ? $need_p[(int) $l['id_product']] : 0) + (int) $l['quantity'];
+			$pid = (int) $l['id_product'];
+			if( !isset($this->cur_stock[$pid]) ){ continue; }
+			list($sid, $mult) = $this->cur_stock[$pid];
+			$need_p[$sid] = (isset($need_p[$sid]) ? $need_p[$sid] : 0) + (int) $l['quantity'] * $mult;
+			$lock_ids[] = $sid;
 		}
 
-		$locked = $this->lockFor($ids);
+		$locked = $this->lockFor($lock_ids);
 		$this->cur_recipes = $this->ingredients_mdl->recipesFor($ids);
 
 		// ingredient needs aggregated across every line (same ingredient may feed several dishes of the order); a line's modifiers
@@ -160,7 +203,7 @@ class Kitchen_mdl extends CI_Model{
 
 		foreach( $need_p as $id => $qty ){
 			$p = isset($locked['products'][$id]) ? $locked['products'][$id] : NULL;
-			if( $p && !(int) $p->is_service && (int) $p->stock < $qty ){ return -1; }
+			if( !$p || (int) $p->is_service || !(int) $p->active || (int) $p->stock < $qty ){ return -1; }
 		}
 		foreach( $need_i as $id => $need ){
 			if( !isset($locked['ingredients'][$id]) || round((float) $locked['ingredients'][$id]->stock, 3) < round($need, 3) ){
@@ -343,6 +386,8 @@ class Kitchen_mdl extends CI_Model{
 				'course'         => (int) $l['course'],
 				'prints_kitchen' => (int) $l['prints_kitchen'],
 				'stock_snapshot' => 1,
+				'stock_product'  => isset($this->cur_stock[(int) $l['id_product']]) ? $this->cur_stock[(int) $l['id_product']][0] : NULL,
+				'stock_mult'     => isset($this->cur_stock[(int) $l['id_product']]) ? $this->cur_stock[(int) $l['id_product']][1] : NULL,
 			));
 
 			$id_item = (int) $this->db->insert_id();
@@ -479,7 +524,13 @@ class Kitchen_mdl extends CI_Model{
 
 		$restocked = $item->bill_status !== 'paid';
 		if( $restocked ){
-			$this->db->query('UPDATE products SET stock = stock + ? WHERE id_product = ? AND is_service = 0', array($qty, (int) $item->id_product));
+			// exactly what the line took (migration 037 snapshot: base product x units for a sale pack); older lines: the product itself x 1
+			if( $item->stock_product !== NULL ){
+				$this->db->query('UPDATE products SET stock = stock + ? WHERE id_product = ? AND is_service = 0', array($qty * (int) $item->stock_mult, (int) $item->stock_product));
+			}
+			else{
+				$this->db->query('UPDATE products SET stock = stock + ? WHERE id_product = ? AND is_service = 0', array($qty, (int) $item->id_product));
+			}
 			$this->restoreIngredients($item->id_product, $qty, $item->id_order_item, $id_admin);
 		}
 
@@ -501,7 +552,7 @@ class Kitchen_mdl extends CI_Model{
 		if( !$item ){ return array(FALSE, 'El producto ya fue anulado'); }
 
 		$res = $this->runTx(function() use ($item, $id_item, $reason, $id_admin, $qty, $is_admin){
-			$this->lockFor(array($item->id_product), $this->snapshotIngredientIds($id_item));
+			$this->lockFor(array_filter(array($item->id_product, $item->stock_product)), $this->snapshotIngredientIds($id_item));
 			$r = $this->doVoid($id_item, $reason, $id_admin, $qty, $is_admin);
 			return array($r[0], array($r[1], $r[2], $r[3]));
 		});
@@ -529,7 +580,8 @@ class Kitchen_mdl extends CI_Model{
 		$res = $this->runTx(function() use ($first, $id_item, $qty, $new, $new_qty, $notes, $reason, $id_admin, $is_admin, $mods){
 
 			// lock old + new product (and both recipes' ingredients) up front, in the global order
-			$this->lockFor(array($first->id_product, $new->id_product), $this->snapshotIngredientIds($id_item));
+			$nt = $this->stockTargets(array($new->id_product));
+			$this->lockFor(array_filter(array($first->id_product, $first->stock_product, $new->id_product, isset($nt[(int) $new->id_product]) ? $nt[(int) $new->id_product][0] : 0)), $this->snapshotIngredientIds($id_item));
 
 			$v = $this->doVoid($id_item, $reason, $id_admin, $qty, $is_admin, TRUE);
 			if( !$v[0] ){ return array(FALSE, array($v[1], 0, NULL, 0)); }

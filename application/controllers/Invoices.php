@@ -184,6 +184,9 @@
 				if( !$product ){
 					$this->registerError('El producto seleccionado no existe');
 				}
+				if( $product->bundle_of ){
+					$this->registerError('"'.$product->name.'" es un paquete de venta: registre la compra de su producto base');
+				}
 
 				// a pack multiplies the quantity into base units; cost and sell price stay per unit
 				$units = 1;

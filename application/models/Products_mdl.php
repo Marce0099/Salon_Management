@@ -16,16 +16,27 @@ class Products_mdl extends CI_Model{
 	 */
 	public function takeStock( $qty_by_product ){
 
+		// bundles (sale packs) take bundle_units x qty of their base product instead of stock of their own
+		$map = self::stockTargets($this->db, array_keys($qty_by_product));
 		$want = array();
-		foreach( $qty_by_product as $id => $qty ){ $want[(int) $id] = (isset($want[(int) $id]) ? $want[(int) $id] : 0) + (int) $qty; }
+		$via  = array(); // base id => name of a bundle that needs it (for the message)
+		foreach( $qty_by_product as $id => $qty ){
+			$t = isset($map[(int) $id]) ? $map[(int) $id] : array((int) $id, 1, NULL);
+			$want[$t[0]] = (isset($want[$t[0]]) ? $want[$t[0]] : 0) + (int) $qty * $t[1];
+			if( $t[1] > 1 ){ $via[$t[0]] = $t[2]; }
+		}
 		ksort($want);
 
 		if( !$want ){ return NULL; }
 
-		$rows = $this->db->query('SELECT id_product, name, is_service, stock FROM products WHERE id_product IN ('.implode(',', array_keys($want)).') ORDER BY id_product FOR UPDATE')->result();
+		$rows = $this->db->query('SELECT id_product, name, is_service, stock, active, bundle_of FROM products WHERE id_product IN ('.implode(',', array_keys($want)).') ORDER BY id_product FOR UPDATE')->result();
 
 		foreach( $rows as $r ){
-			if( !(int) $r->is_service && (int) $r->stock < $want[(int) $r->id_product] ){ return $r; }
+			$base_gone = isset($via[(int) $r->id_product]) && !(int) $r->active;
+			if( $base_gone || ( !(int) $r->is_service && (int) $r->stock < $want[(int) $r->id_product] ) ){
+				if( isset($via[(int) $r->id_product]) ){ $r->name = $r->name.' (para '.$via[(int) $r->id_product].')'; }
+				return $r;
+			}
 		}
 		foreach( $rows as $r ){
 			if( !(int) $r->is_service ){
@@ -34,6 +45,40 @@ class Products_mdl extends CI_Model{
 		}
 
 		return NULL;
+	}
+
+	/**
+	 * Where the stock of each product comes from: array(id => array(stock_id, units_per_unit, bundle_name)) for BUNDLES only
+	 * (sale packs: products.bundle_of x bundle_units). Products missing from the map use their own stock x 1.
+	 */
+	public static function stockTargets( $db, $ids ){
+
+		$ids = array_values(array_filter(array_map('intval', (array) $ids)));
+		if( !$ids ){ return array(); }
+
+		$out = array();
+		foreach( $db->query('SELECT id_product, name, bundle_of, bundle_units FROM products WHERE bundle_of IS NOT NULL AND bundle_units >= 2 AND id_product IN ('.implode(',', $ids).')')->result() as $r ){
+			$out[(int) $r->id_product] = array((int) $r->bundle_of, (int) $r->bundle_units, $r->name);
+		}
+
+		return $out;
+	}
+
+	/** Units a product can still sell: a bundle = whole packs its (active) base covers; a stocked product = its stock; NULL = dish. */
+	public function sellableStock( $p ){
+
+		if( !empty($p->bundle_of) && (int) $p->bundle_units >= 2 ){
+			$b = $this->db->select('stock, active')->get_where('products', array('id_product' => (int) $p->bundle_of))->row();
+			return ( $b && (int) $b->active ) ? max(0, intdiv((int) $b->stock, (int) $p->bundle_units)) : 0;
+		}
+
+		return (int) $p->is_service ? NULL : (int) $p->stock;
+	}
+
+	/** Products that can be the base of a sale pack: active, stocked, not a pack themselves (one level only). */
+	public function bundleBases( $exclude_id = 0 ){
+
+		return $this->db->query('SELECT id_product, name, stock FROM products WHERE active = 1 AND is_service = 0 AND bundle_of IS NULL AND id_product <> ? AND (barcode IS NULL OR barcode <> "SPLIT-CONSUMO") ORDER BY name', array((int) $exclude_id))->result();
 	}
 
 	public function barcodeExists( $barcode, $id_product = NULL ){
@@ -79,7 +124,8 @@ class Products_mdl extends CI_Model{
 			return NULL;
 		}
 
-		$sql = 'select id_product, barcode, name, price_cost_cor, price_sell_cor, is_service from products where active = 1 and is_service = 0 and trim(upper(barcode)) = trim(upper(?))';
+		// sale packs (bundles) are never purchased: their base product is
+		$sql = 'select id_product, barcode, name, price_cost_cor, price_sell_cor, is_service from products where active = 1 and is_service = 0 and bundle_of is null and trim(upper(barcode)) = trim(upper(?))';
 		$p = $this->db->query( $sql, array( $code ) )->row();
 
 		if( $p ){
@@ -96,7 +142,7 @@ class Products_mdl extends CI_Model{
 		}
 
 		$p = $this->db->query(
-			'select id_product, barcode, name, price_cost_cor, price_sell_cor, is_service from products where active = 1 and is_service = 0 and id_product = ?',
+			'select id_product, barcode, name, price_cost_cor, price_sell_cor, is_service from products where active = 1 and is_service = 0 and bundle_of is null and id_product = ?',
 			array( (int)$pk->id_product )
 		)->row();
 
@@ -281,7 +327,7 @@ class Products_mdl extends CI_Model{
 	public function getLowStockCount(){
 
 		$sql = 'SELECT COUNT(*) AS total FROM products
-		        WHERE active = 1 AND is_service = 0
+		        WHERE active = 1 AND is_service = 0 AND bundle_of IS NULL
 		          AND stock_alert_threshold IS NOT NULL
 		          AND stock <= stock_alert_threshold';
 
@@ -291,7 +337,7 @@ class Products_mdl extends CI_Model{
 	public function getLowStockProducts(){
 
 		$sql = 'SELECT id_product, name, stock, stock_alert_threshold FROM products
-		        WHERE active = 1 AND is_service = 0
+		        WHERE active = 1 AND is_service = 0 AND bundle_of IS NULL
 		          AND stock_alert_threshold IS NOT NULL
 		          AND stock <= stock_alert_threshold
 		        ORDER BY name ASC';
@@ -327,7 +373,7 @@ class Products_mdl extends CI_Model{
 			$sql .= ' AND name LIKE "%'.$safe.'%"';
 		}
 		if( $type === 'products' ){
-			$sql .= ' AND is_service = 0';
+			$sql .= ' AND is_service = 0 AND bundle_of IS NULL'; // pickers that receive/count stock: a sale pack holds none
 		}
 		elseif( $type === 'services' ){
 			$sql .= ' AND is_service = 1';
@@ -344,7 +390,9 @@ class Products_mdl extends CI_Model{
 		               products.is_service, products.commisssion_rate, NULL AS category_discount_rate
 		        FROM products
 		        LEFT JOIN service_category USING(id_service_category)
-		        WHERE products.active = 1 AND (products.is_service = 1 OR products.stock > 0)';
+		        WHERE products.active = 1 AND (products.is_service = 1
+		              OR (products.bundle_of IS NULL AND products.stock > 0)
+		              OR (products.bundle_of IS NOT NULL AND (SELECT b.stock FROM products b WHERE b.id_product = products.bundle_of AND b.active = 1) >= products.bundle_units))';
 
 		if( !empty($barcode) ){
 			$safe = $this->db->escape_like_str($barcode);

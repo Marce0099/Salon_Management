@@ -128,7 +128,11 @@
 			<?php echo $p->provider; ?>
 			</td>
 			<td class="text-center">
+			<?php if( $p->bundle_of !== NULL ) : ?>
+			<span class="label label-info" title="Paquete de venta: no tiene stock propio">Paquete</span> <small><?php echo (int) $p->bundle_units; ?> x <?php echo htmlspecialchars((string) $p->bundle_base_name); ?></small>
+			<?php else : ?>
 			<?php echo $p->stock; ?>
+			<?php endif; ?>
 			</td>
 			<?php if( $see_cost ) : ?><td class="text-center"><?php echo fmt_cor_unit($p->price_cost_cor); ?></td><?php endif; ?>
 			<td class="text-center"><?php echo fmt_cor_pair($p->price_sell_cor); ?></td>
