@@ -227,10 +227,15 @@ class Bills_mdl extends CI_Model{
 		}
 	}
 
-	/** Lock the tab's bills for the rest of the transaction. */
-	private function lockTab($id_tab){
+	/**
+	 * Lock the tab (its row first, then all its bills) for the rest of the transaction. EVERY writer of a tab's bills (move, merge, split,
+	 * checkout) must take the locks in this order: the tab row is the single serialisation point, so two of them can never wait for each
+	 * other's bill rows (a checkout holding one bill while a merge held another used to deadlock and surface as a raw PDOException).
+	 */
+	public function lockTab($id_tab){
 
-		$this->db->query('SELECT id_bill FROM bills WHERE id_tab = ? FOR UPDATE', array((int) $id_tab));
+		$this->db->query('SELECT id_tab FROM tabs WHERE id_tab = ? FOR UPDATE', array((int) $id_tab));
+		$this->db->query('SELECT id_bill FROM bills WHERE id_tab = ? ORDER BY id_bill FOR UPDATE', array((int) $id_tab));
 	}
 
 	/** Move $qty of an order line to another bill (id_target 0 = brand new bill). Returns array(ok, message, id_bill). */

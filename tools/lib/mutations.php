@@ -45,4 +45,24 @@ return array(
 		if( !$this->is_admin() ){', 'replace' => 'public function save(){
 
 		if( FALSE ){'),
+	// ---- S3 http ----
+	array('test' => 'test_http_flow', 'name' => 'send: early duplicate check removed', 'file' => 'application/controllers/Kitchen.php',
+		'search' => 'if( $prev ){ $this->json(', 'replace' => 'if( FALSE ){ $this->json('),
+	// NOTE: removing the in-transaction duplicate check in Kitchen_mdl::createOrder is an EQUIVALENT mutant over HTTP: identical retries come from one
+	// session and CI's database session driver serialises requests of a session with GET_LOCK, so the early controller check always sees the first
+	// commit. The check + UNIQUE index remain as defence in depth.
+	array('test' => 'test_http_flow', 'name' => 'open_tab: table row not locked', 'file' => 'application/models/Floor_mdl.php',
+		'search' => 'SELECT id_table FROM dining_tables WHERE id_table = ? FOR UPDATE', 'replace' => 'SELECT id_table FROM dining_tables WHERE id_table = ?'),
+	array('test' => 'test_http_pay', 'name' => 'checkout: no tab/bill locks at all (double payment)', 'file' => 'application/controllers/Sales.php',
+		'search' => "\$this->bills_mdl->lockTab(\$bill_ctx['bill']->id_tab);   // same lock order as move/merge/split: tab row, then the tab's bills
+				\$locked = \$this->db->query('SELECT status FROM bills WHERE id_bill = ? FOR UPDATE', array(\$id_bill))->row();",
+		'replace' => "\$locked = \$this->db->query('SELECT status FROM bills WHERE id_bill = ?', array(\$id_bill))->row();"),
+	array('test' => 'test_http_pay', 'name' => 'checkout: stale token answers a page, not JSON', 'file' => 'application/controllers/Sales.php',
+		'search' => 'if( $this->input->is_ajax_request() && $this->input->post() && !formSubmited() ){', 'replace' => 'if( FALSE ){'),
+	array('test' => 'test_http_pay', 'name' => 'checkout trusts browser-posted prices', 'file' => 'application/controllers/Sales.php',
+		'search' => "\$prices[] = (string) \$l['price'];", 'replace' => "\$prices[] = isset(\$_POST['prices'][0]) ? \$_POST['prices'][0] : (string) \$l['price'];"),
+	array('test' => 'test_http_flow', 'name' => 'PHP warnings printed into AJAX answers', 'file' => 'index.php',
+		'search' => "=== 'xmlhttprequest') ? 0 : 1);", 'replace' => "=== 'xmlhttprequest') ? 1 : 1);"),
+	array('test' => 'test_http_pay', 'name' => 'lock order: tab row not locked first (checkout vs merge deadlock)', 'file' => 'application/models/Bills_mdl.php',
+		'search' => "\$this->db->query('SELECT id_tab FROM tabs WHERE id_tab = ? FOR UPDATE', array((int) \$id_tab));", 'replace' => ""),
 );

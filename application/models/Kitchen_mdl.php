@@ -86,6 +86,9 @@ class Kitchen_mdl extends CI_Model{
 	/** Recipe rows read by the last takeStock(): array(id_product => rows). Used to log the per-line ingredient movements. */
 	private $cur_recipes = array();
 
+	/** Set by createOrder(): id of the EXISTING order when the request key had already been used (nothing was created), else 0. */
+	public $duplicate_of = 0;
+
 	/**
 	 * Locks the product and ingredient rows involved, ALWAYS in the same global order (all products by id, then all ingredients by id).
 	 * Two concurrent transactions therefore can never wait for each other in a cycle (no deadlock), whatever order their lines have.
@@ -285,10 +288,20 @@ class Kitchen_mdl extends CI_Model{
 	 * Creates the batch + its lines atomically and takes the stock (products and ingredients) of the whole order in one go.
 	 * Returns id_order (0 = failed, -1 = not enough product stock, -2 = ingredient short, -3 = system busy, retry).
 	 */
-	public function createOrder($id_tab, $id_admin, $lines, $id_bill = 0){
+	public function createOrder($id_tab, $id_admin, $lines, $id_bill = 0, $request_key = ''){
 
-		$res = $this->runTx(function() use ($id_tab, $id_admin, $lines, $id_bill){
-			$id = $this->insertOrder($id_tab, $id_admin, $lines, $id_bill);
+		$this->duplicate_of = 0;
+
+		$res = $this->runTx(function() use ($id_tab, $id_admin, $lines, $id_bill, $request_key){
+
+			// idempotency: the same request key (a retry of a send whose answer got lost) returns the order it already created.
+			// The UNIQUE index settles a race between two identical requests: the loser's insert fails, runTx retries it and lands here.
+			if( $request_key !== '' ){
+				$prev = $this->db->query('SELECT id_order FROM orders_kitchen WHERE request_key = ? AND id_tab = ?', array($request_key, (int) $id_tab))->row();
+				if( $prev ){ $this->duplicate_of = (int) $prev->id_order; return array(TRUE, (int) $prev->id_order); }
+			}
+
+			$id = $this->insertOrder($id_tab, $id_admin, $lines, $id_bill, $request_key);
 			return array($id > 0, $id);
 		});
 
@@ -306,13 +319,13 @@ class Kitchen_mdl extends CI_Model{
 	}
 
 	/** Stock check/decrement + batch + lines, WITHOUT managing the transaction (the caller owns it). Returns id_order, -1 or -2. */
-	private function insertOrder($id_tab, $id_admin, $lines, $id_bill){
+	private function insertOrder($id_tab, $id_admin, $lines, $id_bill, $request_key = ''){
 
 		$this->load->model('modifiers_mdl');
 		$short = $this->takeStock($lines);
 		if( $short < 0 ){ return $short; }
 
-		$this->db->insert('orders_kitchen', array('id_tab' => (int) $id_tab, 'id_admin' => (int) $id_admin));
+		$this->db->insert('orders_kitchen', array('id_tab' => (int) $id_tab, 'id_admin' => (int) $id_admin, 'request_key' => $request_key !== '' ? $request_key : NULL));
 		$id_order = (int) $this->db->insert_id();
 		$audit_items = array();
 
@@ -378,6 +391,12 @@ class Kitchen_mdl extends CI_Model{
 
 		$p = $this->db->select('is_service')->where('id_product', (int) $id_product)->get('products')->row();
 		return !$p || (int) $p->is_service === 1;
+	}
+
+	/** The order already created for an idempotency key (a retried send), or NULL. */
+	public function orderByKey($request_key, $id_tab){
+
+		return $this->db->query('SELECT id_order FROM orders_kitchen WHERE request_key = ? AND id_tab = ?', array((string) $request_key, (int) $id_tab))->row();
 	}
 
 	public function order($id_order){
