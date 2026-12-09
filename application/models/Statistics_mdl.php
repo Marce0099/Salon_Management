@@ -24,16 +24,22 @@ class Statistics_mdl extends CI_Model{
 
 	public function getTopSold($limit = 10){
 
-		$query = 'SELECT
-		SUM(SP.quantity) AS units_sold,
-        P.barcode,
-		P.name
-		FROM sales as S
-		INNER JOIN sale_products as SP on S.id_sale = SP.id_sale
-        INNER JOIN products AS P on P.id_product=SP.id_product
-        GROUP BY P.barcode, P.name
-        ORDER BY units_sold DESC, P.name ASC
-        LIMIT '.(int)$limit.';';
+		// Equal-split share lines (placeholder SPLIT-CONSUMO) are counted per real product through their snapshot detail
+		// (sale_split_lines, migration 039), like /reports; a share without detail names no product, so it is left out.
+		$query = 'SELECT ROUND(SUM(x.qty), 2) AS units_sold, P.barcode, P.name
+		FROM (
+			SELECT SP.id_product, SP.quantity AS qty
+			FROM sale_products AS SP
+			INNER JOIN sales AS S ON S.id_sale = SP.id_sale
+			INNER JOIN products AS P0 ON P0.id_product = SP.id_product
+			WHERE IFNULL(P0.barcode, "") <> "SPLIT-CONSUMO"
+			UNION ALL
+			SELECT L.id_product, L.quantity FROM sale_split_lines AS L
+		) x
+		INNER JOIN products AS P ON P.id_product = x.id_product
+		GROUP BY P.id_product, P.barcode, P.name
+		ORDER BY units_sold DESC, P.name ASC
+		LIMIT '.(int)$limit.';';
 
 		return $this->db->query($query)->result();
 	}

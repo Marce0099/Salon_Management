@@ -122,5 +122,10 @@ return array(
 		'search' => "SELECT l.id_product, l.quantity, l.amount", 'replace' => "SELECT l.id_product, l.quantity, 0"),
 	array('test' => 'test_split_report', 'name' => 'report drops shares without detail', 'file' => 'application/models/Reports_mdl.php',
 		'search' => "AND NOT EXISTS (SELECT 1 FROM sale_split_lines l WHERE l.id_sale_product = sp.id_sale_product)", 'replace' => "AND FALSE"),
+	// ---- dashboard top sold counts split shares per product ----
+	array('test' => 'test_top_sold', 'name' => 'top sold lists the split placeholder as a product', 'file' => 'application/models/Statistics_mdl.php',
+		'search' => "WHERE IFNULL(P0.barcode, \"\") <> \"SPLIT-CONSUMO\"", 'replace' => "WHERE 1"),
+	array('test' => 'test_top_sold', 'name' => 'top sold ignores the share detail', 'file' => 'application/models/Statistics_mdl.php',
+		'search' => "SELECT L.id_product, L.quantity FROM sale_split_lines AS L", 'replace' => "SELECT L.id_product, L.quantity FROM sale_split_lines AS L WHERE FALSE"),
 
 );

@@ -185,8 +185,7 @@ $snap = array(); foreach( $CI->db->get('sale_split_lines')->result() as $l ){ $s
 $sql = file_get_contents(FCPATH.'migrations/restaurant_039_sale_split_lines.sql');
 $sql = substr($sql, strpos($sql, '-- Backfill'));
 $CI->db->query('DELETE FROM sale_split_lines');
-$sql = preg_replace('/^\s*--[^
-]*$/m', '', $sql);   // comments first: they contain ';'
+$sql = preg_replace('/^\s*--.*$/m', '', $sql);   // comments first: they contain ';'
 foreach( array_filter(array_map('trim', explode(';', $sql))) as $st ){ $CI->db->query($st); }
 $bf = $CI->db->get('sale_split_lines')->result();
 t_eq('backfill rebuilds the same number of rows', count($snap), count($bf));
