@@ -111,4 +111,16 @@ return array(
 		'search' => "((\$cp && isset(\$printers[\$cp])) ? \$printers[\$cp] : \$default)", 'replace' => "\$default"),
 	array('test' => 'test_product_printer', 'name' => 'product form accepts any printer id', 'file' => 'application/controllers/Products.php',
 		'search' => "|| !\$this->db->where(array('id_printer' => (int) \$v, 'role' => 'kitchen', 'active' => 1))->get('printers')->row() ){", 'replace' => "){"),
+	// ---- equal-split shares per product in reports (S4, migration 039) ----
+	array('test' => 'test_split_report', 'name' => 'share detail cents not distributed (largest remainder)', 'file' => 'application/models/Bills_mdl.php',
+		'search' => "for( \$k = 0; \$given < \$cents; \$k++, \$given++ ){ \$alloc[\$order[\$k % count(\$order)]]++; }", 'replace' => ""),
+	array('test' => 'test_split_report', 'name' => 'last share does not take the units remainder', 'file' => 'application/models/Bills_mdl.php',
+		'search' => "			if( \$last ){", 'replace' => "			if( FALSE ){"),
+	array('test' => 'test_split_report', 'name' => 'checkout does not write the share detail', 'file' => 'application/controllers/Sales.php',
+		'search' => "if( \$bill_ctx && \$bill_ctx['bill']->parent_bill ){", 'replace' => "if( FALSE ){"),
+	array('test' => 'test_split_report', 'name' => 'report ignores the share detail amounts', 'file' => 'application/models/Reports_mdl.php',
+		'search' => "SELECT l.id_product, l.quantity, l.amount", 'replace' => "SELECT l.id_product, l.quantity, 0"),
+	array('test' => 'test_split_report', 'name' => 'report drops shares without detail', 'file' => 'application/models/Reports_mdl.php',
+		'search' => "AND NOT EXISTS (SELECT 1 FROM sale_split_lines l WHERE l.id_sale_product = sp.id_sale_product)", 'replace' => "AND FALSE"),
+
 );

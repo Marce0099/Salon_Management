@@ -717,6 +717,11 @@ class Sales extends Admin_Controller{
 				$total_cordobas += round($subtotal, 2);
 
 				$stock = $this->sales_mdl->saveSaleProduct($sale_product, FALSE); // stock already taken under lock above (free-form) or by the kitchen order (bill)
+
+				// equal-split share: snapshot which products this line paid for (reports by product/category)
+				if( $bill_ctx && $bill_ctx['bill']->parent_bill ){
+					$this->bills_mdl->saveShareLines($id_sale, $this->db->insert_id(), $bill_ctx['bill'], round($subtotal, 2));
+				}
 			}
 
 			if( $bill_ctx ){

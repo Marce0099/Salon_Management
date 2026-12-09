@@ -178,6 +178,74 @@ class Bills_mdl extends CI_Model{
 		return $out;
 	}
 
+	/**
+	 * Per-product detail of an equal-split share (for reports): which products of the parent bill the share line paid for.
+	 * quantity = product units x share fraction (amount_override / sum of the shares), 4 decimals, the positionally last share
+	 * takes the remainder so the shares add up to the parent's units; amount = $line_cor (the share line in C$ after its
+	 * discount) apportioned by product value, largest remainder to the cent, so the rows add up to $line_cor exactly.
+	 * Returns array of array(id_product, product_name, quantity, amount); empty for a normal bill or a parent without items.
+	 */
+	public function shareBreakdown($bill, $line_cor){
+
+		if( !$bill || !$bill->parent_bill ){ return array(); }
+
+		$items = $this->db->query('SELECT id_product, MIN(product_name) AS name, SUM(quantity) AS q, SUM(quantity * unit_price) AS amt
+			FROM order_items WHERE id_bill = ? AND status = "active" GROUP BY id_product ORDER BY MIN(id_order_item)', array((int) $bill->parent_bill))->result();
+
+		$psub_c = 0;
+		foreach( $items as $it ){ $it->amt_c = (int) round((float) $it->amt * 100); $psub_c += $it->amt_c; }
+		if( !count($items) || $psub_c <= 0 ){ return array(); }
+
+		$kids = $this->db->select('id_bill, amount_override')->where('parent_bill', (int) $bill->parent_bill)->order_by('id_bill')->get('bills')->result();
+		$n    = count($kids);
+		$last = $n && (int) $kids[$n - 1]->id_bill === (int) $bill->id_bill;
+		$ksum = 0;   // sum of all shares in cents = the parent subtotal at split time (the parent may lose lines after it is paid)
+		foreach( $kids as $kb ){ $ksum += (int) round((float) $kb->amount_override * 100); }
+		if( $ksum <= 0 ){ return array(); }
+
+		// units: share fraction by amount_override (fixed at split time)
+		$qty = array();
+		foreach( $items as $i => $it ){
+			if( $last ){
+				$others = 0.0;
+				for( $k = 0; $k < $n - 1; $k++ ){ $others += round((float) $it->q * (int) round((float) $kids[$k]->amount_override * 100) / $ksum, 4); }
+				$qty[$i] = round((float) $it->q - $others, 4);
+			}
+			else{
+				$qty[$i] = round((float) $it->q * (int) round((float) $bill->amount_override * 100) / $ksum, 4);
+			}
+		}
+
+		// money: largest remainder on integer cents
+		$cents = max(0, (int) round($line_cor * 100));
+		$alloc = array(); $rem = array(); $given = 0;
+		foreach( $items as $i => $it ){
+			$alloc[$i] = intdiv($cents * $it->amt_c, $psub_c);
+			$rem[$i]   = ($cents * $it->amt_c) % $psub_c;
+			$given    += $alloc[$i];
+		}
+		$order = array_keys($items);
+		usort($order, function($a, $b) use ($rem){ return $rem[$b] <=> $rem[$a] ?: $a <=> $b; });
+		for( $k = 0; $given < $cents; $k++, $given++ ){ $alloc[$order[$k % count($order)]]++; }
+
+		$out = array();
+		foreach( $items as $i => $it ){
+			$out[] = array('id_product' => (int) $it->id_product, 'product_name' => mb_substr((string) $it->name, 0, 255, 'UTF-8'), 'quantity' => $qty[$i], 'amount' => $alloc[$i] / 100);
+		}
+		return $out;
+	}
+
+	/** Writes the shareBreakdown() of a paid share line (inside the checkout transaction). */
+	public function saveShareLines($id_sale, $id_sale_product, $bill, $line_cor){
+
+		foreach( $this->shareBreakdown($bill, $line_cor) as $r ){
+			$this->db->insert('sale_split_lines', array(
+				'id_sale' => (int) $id_sale, 'id_sale_product' => (int) $id_sale_product, 'id_bill' => (int) $bill->parent_bill,
+				'id_product' => $r['id_product'], 'product_name' => $r['product_name'], 'quantity' => $r['quantity'], 'amount' => $r['amount'],
+			));
+		}
+	}
+
 	/** Everything the checkout needs, or an error string. array(bill, tab, lines, totals). */
 	public function checkoutContext($id_bill){
 

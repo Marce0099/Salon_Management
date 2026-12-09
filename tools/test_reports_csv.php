@@ -49,6 +49,10 @@ $s_out1 = sale('2026-03-09 23:59:59', $e1, NULL, 5, 5, array(array($P[2], 1, 20)
 $s1 = sale('2026-03-10 00:00:00', $e1, $bill, 18.09, 27.14, array(array($P[1], 2, 100.50, 10), array($P[3], 1, 30)), $adm); // Mañana, first second
 $s2 = sale('2026-03-11 13:00:00', $e2, NULL, 0, 5, array(array($evil, 1, 33.33), array($split, 1, 250)), $adm);          // Tarde, counter
 $s3 = sale('2026-03-12 23:59:59', $e2, NULL, 1.11, 2.22, array(array($P[4], 3, 0.01)), $sup);                          // Noche, last second
+// the share line's per-product detail (migration 039, written at checkout): 250 = P1 0.5 x 150 + P3 0.5 x 100
+$spl = (int) $CI->db->get_where('sale_products', array('id_sale' => $s2, 'id_product' => $split))->row()->id_sale_product;
+$CI->db->insert('sale_split_lines', array('id_sale' => $s2, 'id_sale_product' => $spl, 'id_product' => $P[1], 'product_name' => 'x', 'quantity' => 0.5, 'amount' => 150));
+$CI->db->insert('sale_split_lines', array('id_sale' => $s2, 'id_sale_product' => $spl, 'id_product' => $P[3], 'product_name' => 'y', 'quantity' => 0.5, 'amount' => 100));
 for( $i = 5; $i <= 12; $i++ ){ sale('2026-03-11 19:30:00', NULL, NULL, 0, 0, array(array($P[$i], 1, 10 * $i)), $adm); } // no waiter
 $s_out2 = sale('2026-03-13 00:00:00', $e1, NULL, 7, 7, array(array($P[2], 1, 20)), $adm);            // day after: excluded
 
@@ -140,10 +144,12 @@ $cat_cents = sum_col($x['rows'], 'Ventas C$');
 $x = csv_get($S[0], 'productos', $FROM, $TO, $A);
 $pn = array_column(array_slice($x['rows'], 1), 0);
 t_eq('productos: ALL products sold in range (12), not the top 10', 12, count($pn));
-t_ok('productos: split-share placeholder excluded', !in_array($split_name, $pn, TRUE));
+t_ok('productos: split-share placeholder replaced by its detail', !in_array($split_name, $pn, TRUE));
+$pr = array(); foreach( array_slice($x['rows'], 1) as $row ){ $pr[$row[0]] = $row; }
+t_ok('productos: plato 01 = 2 sold + 0.5 of the share (2.5 units)', isset($pr['ZZTEST plato 01']) && $pr['ZZTEST plato 01'][2] === '2.5', json_encode(isset($pr['ZZTEST plato 01']) ? $pr['ZZTEST plato 01'] : NULL));
 t_ok('productos: "+SUM(1,2)" neutralised', in_array("'+SUM(1,2)", $pn, TRUE));
-t_eq('productos: sales = categorias sales (same rows, no split placeholder)', $cat_cents, sum_col($x['rows'], 'Ventas C$'));
-t_eq('productos: = detail ventas minus the split share line', cents($exp->v) - 25000, sum_col($x['rows'], 'Ventas C$'));
+t_eq('productos: sales = categorias sales (same rows, share counted per product)', $cat_cents, sum_col($x['rows'], 'Ventas C$'));
+t_eq('productos: = detail ventas (the share line is in, as its products)', cents($exp->v), sum_col($x['rows'], 'Ventas C$'));
 
 // ================= comandas =================
 $x = csv_get($S[0], 'comandas', $FROM, $TO, $A);

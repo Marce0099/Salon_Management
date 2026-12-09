@@ -84,14 +84,11 @@ class Reports_mdl extends CI_Model{
 		uasort($waiters, $cmp);
 		uasort($tables, $cmp);
 
-		$categories = $this->db->query('SELECT IFNULL(c.name_category, "Sin categoría") AS cat_name, SUM(sp.quantity) AS qty,
-				SUM(sp.quantity * sp.price * (1 - sp.discount / 100)) AS cor
-			FROM sale_products sp
-			JOIN sales s ON s.id_sale = sp.id_sale
-			JOIN products p ON p.id_product = sp.id_product
+		$categories = $this->db->query('SELECT IFNULL(c.name_category, "Sin categoría") AS cat_name, ROUND(SUM(x.qty), 4) AS qty, SUM(x.cor) AS cor
+			FROM ('.$this->lineSql().') x
+			JOIN products p ON p.id_product = x.id_product
 			LEFT JOIN service_category c ON c.id_service_category = p.id_service_category
-			WHERE DATE(s.date_time) BETWEEN ? AND ? AND IFNULL(p.barcode, "") <> "SPLIT-CONSUMO"
-			GROUP BY cat_name ORDER BY cor DESC', array($from, $to))->result();
+			GROUP BY cat_name ORDER BY cor DESC', array($from, $to, $from, $to, $from, $to))->result();
 
 		$top = $this->products($from, $to, 10);
 
@@ -105,17 +102,43 @@ class Reports_mdl extends CI_Model{
 		);
 	}
 
-	/** Products sold in the range, most units first (equal-split share lines excluded); $limit NULL = all. */
+	/**
+	 * Sold lines in [from, to] as (id_product, qty, cor), for reports by product/category. Equal-split share lines (placeholder
+	 * SPLIT-CONSUMO) are replaced by their per-product detail (sale_split_lines, snapshot written at checkout); a share line
+	 * without detail (parent bill had no items) stays as the placeholder so category/product totals still add up to the sales.
+	 * Takes the (from, to) parameters three times.
+	 */
+	private function lineSql(){
+
+		return 'SELECT sp.id_product, sp.quantity AS qty, sp.quantity * sp.price * (1 - sp.discount / 100) AS cor
+				FROM sale_products sp JOIN sales s ON s.id_sale = sp.id_sale JOIN products p0 ON p0.id_product = sp.id_product
+				WHERE DATE(s.date_time) BETWEEN ? AND ? AND IFNULL(p0.barcode, "") <> "SPLIT-CONSUMO"
+			UNION ALL
+			SELECT l.id_product, l.quantity, l.amount
+				FROM sale_split_lines l JOIN sales s ON s.id_sale = l.id_sale
+				WHERE DATE(s.date_time) BETWEEN ? AND ?
+			UNION ALL
+			SELECT sp.id_product, sp.quantity, sp.quantity * sp.price * (1 - sp.discount / 100)
+				FROM sale_products sp JOIN sales s ON s.id_sale = sp.id_sale JOIN products p0 ON p0.id_product = sp.id_product
+				WHERE DATE(s.date_time) BETWEEN ? AND ? AND p0.barcode = "SPLIT-CONSUMO"
+				AND NOT EXISTS (SELECT 1 FROM sale_split_lines l WHERE l.id_sale_product = sp.id_sale_product)';
+	}
+
+	/** Products sold in the range, most units first (equal-split shares counted per product); $limit NULL = all. */
 	public function products($from, $to, $limit = NULL){
 
-		return $this->db->query('SELECT p.name, IFNULL(c.name_category, "Sin categoría") AS cat_name, SUM(sp.quantity) AS qty,
-				SUM(sp.quantity * sp.price * (1 - sp.discount / 100)) AS cor
-			FROM sale_products sp
-			JOIN sales s ON s.id_sale = sp.id_sale
-			JOIN products p ON p.id_product = sp.id_product
+		return $this->db->query('SELECT p.name, IFNULL(c.name_category, "Sin categoría") AS cat_name, ROUND(SUM(x.qty), 4) AS qty, SUM(x.cor) AS cor
+			FROM ('.$this->lineSql().') x
+			JOIN products p ON p.id_product = x.id_product
 			LEFT JOIN service_category c ON c.id_service_category = p.id_service_category
-			WHERE DATE(s.date_time) BETWEEN ? AND ? AND IFNULL(p.barcode, "") <> "SPLIT-CONSUMO"
-			GROUP BY p.id_product, p.name, cat_name ORDER BY qty DESC, cor DESC'.( $limit ? ' LIMIT '.(int) $limit : '' ), array($from, $to))->result();
+			GROUP BY p.id_product, p.name, cat_name ORDER BY qty DESC, cor DESC'.( $limit ? ' LIMIT '.(int) $limit : '' ), array($from, $to, $from, $to, $from, $to))->result();
+	}
+
+	/** Units for display: whole numbers as is, shares of a split up to 2 decimals ("0.33"). */
+	public static function qty($q){
+
+		$q = round((float) $q, 2);
+		return $q == floor($q) ? (string) (int) $q : rtrim(rtrim(number_format($q, 2, '.', ''), '0'), '.');
 	}
 
 	/** One row per sale in the range (CSV detail): ventas/propina/IVA/total, table, waiter, cashier. */

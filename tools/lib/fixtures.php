@@ -6,7 +6,7 @@ function fx_reset(){
 	global $CI;
 	$CI->db->query('SET FOREIGN_KEY_CHECKS = 0');
 	foreach( array('order_item_ingredients', 'order_item_modifiers', 'order_items', 'orders_kitchen', 'bills', 'tabs', 'table_reservations',
-		'sale_payments', 'sale_products', 'sales', 'ingredient_movements', 'recipe_items', 'ingredients', 'ingredient_packs', 'ingredient_components',
+		'sale_payments', 'sale_split_lines', 'sale_products', 'sales', 'ingredient_movements', 'recipe_items', 'ingredients', 'ingredient_packs', 'ingredient_components',
 		'cash', 'outcomes', 'audit_log', 'print_jobs') as $t ){
 		if( $CI->db->table_exists($t) ){ $CI->db->query('TRUNCATE TABLE `'.$t.'`'); }
 	}

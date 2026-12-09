@@ -112,12 +112,12 @@ class Reports extends Admin_Controller{
 			case 'categorias':
 				$r = $this->reports_mdl->report($from, $to);
 				$rows[] = array('Categoría', 'Unidades', 'Ventas C$');
-				foreach( $r['categories'] as $c ){ $rows[] = array($c->cat_name, (int) $c->qty, $m($c->cor)); }
+				foreach( $r['categories'] as $c ){ $rows[] = array($c->cat_name, Reports_mdl::qty($c->qty), $m($c->cor)); }
 				break;
 
 			case 'productos':
 				$rows[] = array('Producto', 'Categoría', 'Unidades', 'Ventas C$');
-				foreach( $this->reports_mdl->products($from, $to) as $p ){ $rows[] = array($p->name, $p->cat_name, (int) $p->qty, $m($p->cor)); }
+				foreach( $this->reports_mdl->products($from, $to) as $p ){ $rows[] = array($p->name, $p->cat_name, Reports_mdl::qty($p->qty), $m($p->cor)); }
 				break;
 
 			case 'comandas':
