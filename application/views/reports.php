@@ -81,7 +81,7 @@ function rp_table($title, $rows, $first){ ?>
 			<div class="table-responsive"><table class="table table-striped table-condensed">
 				<thead><tr><th>Categoría</th><th class="text-right">Unidades</th><th class="text-right">Ventas C$</th></tr></thead>
 				<tbody><?php foreach( $categories as $c ) : ?>
-					<tr><td><?php echo htmlspecialchars($c->cat_name); ?></td><td class="text-right"><?php echo (int) $c->qty; ?></td><td class="text-right"><?php echo rp_cor($c->cor); ?></td></tr>
+					<tr><td><?php echo htmlspecialchars($c->cat_name); ?></td><td class="text-right"><?php echo Reports_mdl::qty($c->qty); ?></td><td class="text-right"><?php echo rp_cor($c->cor); ?></td></tr>
 				<?php endforeach; ?></tbody>
 			</table></div>
 			<?php endif; ?>
@@ -96,7 +96,7 @@ function rp_table($title, $rows, $first){ ?>
 			<?php if( empty($top) ) : ?><p class="text-muted">Sin ventas en el período.</p><?php else : ?>
 			<table class="table table-striped table-condensed">
 				<thead><tr><th>Producto</th><th class="text-right">Unidades</th><th class="text-right">Ventas C$</th></tr></thead>
-				<tbody><?php foreach( $top as $p ) : ?><tr><td><?php echo htmlspecialchars($p->name); ?></td><td class="text-right"><?php echo (int) $p->qty; ?></td><td class="text-right"><?php echo rp_cor($p->cor); ?></td></tr><?php endforeach; ?></tbody>
+				<tbody><?php foreach( $top as $p ) : ?><tr><td><?php echo htmlspecialchars($p->name); ?></td><td class="text-right"><?php echo Reports_mdl::qty($p->qty); ?></td><td class="text-right"><?php echo rp_cor($p->cor); ?></td></tr><?php endforeach; ?></tbody>
 			</table>
 			<?php endif; ?>
 		</div>
