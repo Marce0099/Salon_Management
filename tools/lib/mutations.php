@@ -128,4 +128,20 @@ return array(
 	array('test' => 'test_top_sold', 'name' => 'top sold ignores the share detail', 'file' => 'application/models/Statistics_mdl.php',
 		'search' => "SELECT L.id_product, L.quantity FROM sale_split_lines AS L", 'replace' => "SELECT L.id_product, L.quantity FROM sale_split_lines AS L WHERE FALSE"),
 
+	// ---- paper width (S1) ----
+	array('test' => 'test_paper_width', 'name' => 'reprint sends to a deactivated printer', 'file' => 'application/libraries/Printing.php',
+		'search' => "if( \$printer && !(int) \$printer->active ){", 'replace' => "if( FALSE ){"),
+	array('test' => 'test_paper_width', 'name' => 'printer width ignored (always 42 columns)', 'file' => 'application/libraries/Printing.php',
+		'search' => "\$c = (\$printer && isset(\$printer->paper_cols)) ? (int) \$printer->paper_cols : self::DEFAULT_COLS;", 'replace' => "\$c = self::DEFAULT_COLS;"),
+	array('test' => 'test_paper_width', 'name' => 'logo is not scaled to the paper', 'file' => 'application/libraries/Printing.php',
+		'search' => "if( !\$info || !function_exists('imagecreatefromstring') || \$info[0] <= \$max ){", 'replace' => "if( TRUE ){"),
+	array('test' => 'test_paper_width', 'name' => 'receipt rows laid out for 42 columns whatever the paper', 'file' => 'application/controllers/Sales.php',
+		'search' => "\$desc_w = max(8, \$cols - \$qty_w - \$amt_w - 1);", 'replace' => "\$desc_w = max(8, 42 - \$qty_w - \$amt_w - 1);"),
+	array('test' => 'test_paper_width', 'name' => 'receipt footer not wrapped to the paper', 'file' => 'application/controllers/Sales.php',
+		'search' => "\$cols_b = (int) floor(\$this->printing->dots(\$cols) / 9);", 'replace' => "\$cols_b = 200;"),
+	array('test' => 'test_paper_width', 'name' => 'comanda dish names not wrapped for double size', 'file' => 'application/controllers/Kitchen.php',
+		'search' => "max(8, (int) floor(\$cols / 2))", 'replace' => "max(8, 60)"),
+	array('test' => 'test_paper_width', 'name' => 'printer form accepts any paper width', 'file' => 'application/controllers/Printers.php',
+		'search' => "elseif( is_string(\$cols_in) && in_array(\$cols_in, array('32', '42', '48'), TRUE) ){", 'replace' => "elseif( is_string(\$cols_in) ){"),
+
 );

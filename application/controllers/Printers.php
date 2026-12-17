@@ -175,10 +175,23 @@ class Printers extends Admin_Controller{
 			}
 		}
 
+		// paper width; an absent field keeps the current width of an existing printer (42 for a new one)
+		$cols_in = $this->input->post('paper_cols');
+		if( $cols_in === NULL || $cols_in === '' ){
+			$old = $id ? $this->printers_mdl->get($id) : NULL;
+			$paper_cols = $old ? (int) $old->paper_cols : 42;
+		}
+		elseif( is_string($cols_in) && in_array($cols_in, array('32', '42', '48'), TRUE) ){
+			$paper_cols = (int) $cols_in;
+		}
+		else{
+			$this->fail('Elija el ancho del papel: 58 mm o 80 mm');
+		}
+
 		if( $id && !$this->printers_mdl->get($id) ){ $this->fail('Impresora inválida'); }
 		if( $this->printers_mdl->nameTaken($name, $id) ){ $this->fail('Ya existe una impresora con ese nombre'); }
 
-		$new = $this->printers_mdl->save($id, array('name' => $name, 'role' => $role, 'conn_type' => $type, 'address' => $address, 'port' => $port, 'id_agent' => $id_agent));
+		$new = $this->printers_mdl->save($id, array('name' => $name, 'role' => $role, 'conn_type' => $type, 'address' => $address, 'port' => $port, 'paper_cols' => $paper_cols, 'id_agent' => $id_agent));
 		if( !$new ){ $this->fail('No se pudo guardar la impresora'); }
 
 		$this->ok($id ? 'Impresora actualizada' : 'Impresora creada', array('redirect' => base_url('printers')));

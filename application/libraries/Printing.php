@@ -66,6 +66,8 @@ class Printing{
 	public function testPage($printer){
 
 		list($p, $c) = $this->canvas();
+		$cols = $this->cols($printer);
+		$rule = $this->rule($cols);
 
 		$p->setJustification(Printer::JUSTIFY_CENTER);
 		$p->setTextSize(2, 2);
@@ -76,8 +78,9 @@ class Printing{
 		$p->setJustification(Printer::JUSTIFY_LEFT);
 		$p->text("Rol: ".($printer->role === 'kitchen' ? 'Cocina' : 'Recibos')."\n");
 		$p->text("Conexion: ".$printer->conn_type.' '.$printer->address.($printer->conn_type === 'network' ? ':'.(int) $printer->port : '')."\n");
+		$p->text("Papel: ".$cols." columnas\n");
 		$p->text("Fecha: ".date('d/m/Y h:i A')."\n");
-		$p->text("------------------------------------------\n");
+		$p->text($rule);
 		$p->text("Acentos: ".$this->ascii("áéíóú ñ ¿?")."\n");
 		$p->setEmphasis(TRUE);
 		$p->text("Negrita\n");
@@ -85,12 +88,98 @@ class Printing{
 		$p->setTextSize(2, 2);
 		$p->text("Texto doble\n");
 		$p->setTextSize(1, 1);
-		$p->text("------------------------------------------\n");
-		$p->text("Si lee esto, la impresora funciona.\n");
+		$p->text($rule);
+		$p->text(implode("\n", $this->wrap("Si lee esto, la impresora funciona.", $cols))."\n");
+		$p->text(substr(str_repeat('1234567890', 7), 0, $cols)."\n"); // ruler: the last digit must end exactly at the paper edge
 		$p->feed(3);
 		$p->cut();
 
 		return $this->bytes($p, $c);
+	}
+
+	/* ---------- paper width ---------- */
+
+	const DEFAULT_COLS = 42;     // characters per line (Font A) when a printer has no width set
+	const MIN_COLS     = 24;
+	const MAX_COLS     = 64;
+	const DOTS_PER_COL = 12;     // Font A is 12 dots wide
+	const MAX_DOTS     = 576;    // widest print area (80 mm)
+
+	/** Characters per line of a printer row (NULL = the default width), clamped to a sane range. */
+	public function cols($printer = NULL){
+
+		$c = ($printer && isset($printer->paper_cols)) ? (int) $printer->paper_cols : self::DEFAULT_COLS;
+
+		return max(self::MIN_COLS, min(self::MAX_COLS, $c ? $c : self::DEFAULT_COLS));
+	}
+
+	/** Dots across the print area for a width in characters. */
+	public function dots($cols){
+
+		return min(self::MAX_DOTS, (int) $cols * self::DOTS_PER_COL);
+	}
+
+	/** A full-width separator line, newline included. */
+	public function rule($cols, $ch = '-'){
+
+		return str_repeat($ch, (int) $cols)."\n";
+	}
+
+	/** Hard-wraps $text so no line is longer than $width (long words are cut). Returns the lines. */
+	public function wrap($text, $width){
+
+		$out = array();
+		foreach( preg_split('/\r\n|\r|\n/', (string) $text) as $para ){
+			$para = trim($para);
+			if( $para === '' ){ continue; }
+			foreach( explode("\n", wordwrap($para, max(1, (int) $width), "\n", TRUE)) as $l ){ $out[] = $l; }
+		}
+
+		return $out;
+	}
+
+	/** "label ........ value" on one line of $cols characters (value right-aligned). Too long: value goes right-aligned on the next line. */
+	public function pair($label, $value, $cols){
+
+		$label = (string) $label; $value = (string) $value; $cols = (int) $cols;
+
+		if( strlen($label) + strlen($value) + 1 <= $cols ){
+			return $label.str_repeat(' ', $cols - strlen($label) - strlen($value)).$value."\n";
+		}
+
+		return $label."\n".str_pad($value, $cols, ' ', STR_PAD_LEFT)."\n";
+	}
+
+	/**
+	 * Logo image scaled DOWN to fit the paper (a wider image overflows and the printer clips or garbles it). Uses ~70% of the
+	 * print width so it does not eat paper; transparent areas become white. Cached in the temp folder. Never enlarges.
+	 */
+	public function logo($path, $cols){
+
+		$max = (int) floor($this->dots($cols) * 0.7);
+		$info = @getimagesize($path);
+
+		if( !$info || !function_exists('imagecreatefromstring') || $info[0] <= $max ){
+			return \Mike42\Escpos\EscposImage::load($path, FALSE);
+		}
+
+		$cache = rtrim(sys_get_temp_dir(), '/\\').DIRECTORY_SEPARATOR.'pos_logo_'.md5($path.'|'.filemtime($path).'|'.$max).'.png';
+
+		if( !is_file($cache) ){
+
+			$src = @imagecreatefromstring((string) file_get_contents($path));
+			if( !$src ){ return \Mike42\Escpos\EscposImage::load($path, FALSE); }
+
+			$w = $max;
+			$h = max(1, (int) round($info[1] * $max / $info[0]));
+			$dst = imagecreatetruecolor($w, $h);
+			imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+			imagecopyresampled($dst, $src, 0, 0, 0, 0, $w, $h, $info[0], $info[1]);
+			imagepng($dst, $cache);
+			imagedestroy($src); imagedestroy($dst);
+		}
+
+		return \Mike42\Escpos\EscposImage::load($cache, FALSE);
 	}
 
 	/* ---------- queue ---------- */
@@ -356,7 +445,10 @@ class Printing{
 			.' AND ref_id <=> '.($job->ref_id === NULL ? 'NULL' : (int) $job->ref_id)
 			.' AND payload = UNHEX('.$db->escape(bin2hex($job->payload)).')');
 
-		// a deleted printer falls back to the first active one of the job's role
+		// a deleted or deactivated printer falls back to the first active one of the job's role
+		if( $printer && !(int) $printer->active ){
+			$printer = NULL;
+		}
 		$res = $this->send($job->kind === 'comanda' ? 'kitchen' : 'receipt', $job->kind, $job->ref_type, $job->ref_id, $job->title, $job->payload, $id_admin, $printer ? $printer : NULL);
 
 		return array($res['ok'], $res['error'], $res['id_job'], $res['state'], $res['station']);
@@ -457,8 +549,49 @@ class Printing{
 		return '';
 	}
 
+	/**
+	 * Is this Windows printer switched off / unplugged right now? Windows keeps accepting jobs for a dead USB printer
+	 * (they sit in its spool queue and the copy "succeeds"), so the app would report a comanda as printed that nobody
+	 * will ever see. Win32_Printer.WorkOffline tells the truth. Returns TRUE only when Windows says offline; any doubt
+	 * (not Windows, a name it cannot find, PowerShell missing or slow) returns FALSE and the job goes out as usual.
+	 * The name travels in an environment variable, never in the command line.
+	 */
+	public function windowsOffline($name){
+
+		if( PHP_OS_FAMILY !== 'Windows' || !preg_match('/^[\d\w-]+(\s[\d\w-]+)*$/', (string) $name) || preg_match('/^(LPT|COM)\d$/i', (string) $name) ){
+			return FALSE; // LPT/COM ports and smb:// paths cannot be asked this way
+		}
+
+		$ps = 'if( $env:POS_PRN ){ $p = Get-CimInstance Win32_Printer | Where-Object { $_.ShareName -eq $env:POS_PRN -or $_.Name -eq $env:POS_PRN } | Select-Object -First 1; if( $p ){ if( $p.WorkOffline ){ "OFFLINE" } else { "ONLINE" } } else { "UNKNOWN" } }';
+		$env = array_merge(is_array(getenv()) ? getenv() : array(), array('POS_PRN' => (string) $name));
+		$proc = @proc_open(array('powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $ps), array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, NULL, $env, array('bypass_shell' => TRUE));
+
+		if( !is_resource($proc) ){
+			return FALSE;
+		}
+
+		stream_set_blocking($pipes[1], FALSE);
+		$out = '';
+		$deadline = microtime(TRUE) + 5; // never hold the waiter's request for more than a few seconds
+		while( microtime(TRUE) < $deadline ){
+			$out .= (string) stream_get_contents($pipes[1]);
+			$st = proc_get_status($proc);
+			if( !$st['running'] ){ $out .= (string) stream_get_contents($pipes[1]); break; }
+			usleep(20000);
+		}
+		$st = proc_get_status($proc);
+		if( $st['running'] ){ proc_terminate($proc); }
+		fclose($pipes[1]); fclose($pipes[2]); proc_close($proc);
+
+		return trim($out) === 'OFFLINE';
+	}
+
 	/** Windows printer name on the server PC (or smb://host/printer). */
 	private function sendWindows($name, $bytes){
+
+		if( $this->windowsOffline($name) ){
+			return 'The printer "'.$name.'" is switched off or unplugged (Windows reports it offline). Turn it on and retry from the print queue.';
+		}
 
 		$prev = error_reporting(0); // the connector warns on failure; we report the exception instead
 		ob_start();
