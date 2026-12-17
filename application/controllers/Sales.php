@@ -26,23 +26,27 @@ class Sales extends Admin_Controller{
 		$this->load->model('products_mdl');
 	}
 
-	private function format_columns( $col_1, $col_2, $col_3 ){
+	/** One receipt line: quantity (4) + description (dotted) + amount (12), exactly $cols characters wide; a long name wraps indented. */
+	private function format_columns( $col_1, $col_2, $col_3, $cols = 42 ){
 
-	    $ww = wordwrap($col_2,24);
-	    $strings = explode("\n",$ww);
-	    $line = str_pad( $col_1, 4, " ", STR_PAD_RIGHT );
+	    $qty_w = 4;
+	    $amt_w = 12;
+	    $desc_w = max(8, $cols - $qty_w - $amt_w - 1); // one blank column keeps a long amount off the description
+	    $strings = $this->printing->wrap($this->asciiText($col_2), $desc_w);
+	    if( !$strings ){ $strings = array(''); }
+	    $line = '';
 
 	    for($i=0; $i<count($strings); $i++){
 
 	        if( $i == 0 )
-	            $line .= str_pad($strings[$i],24,".", STR_PAD_RIGHT) . str_pad($col_3,12," ", STR_PAD_LEFT) . str_repeat(" ",3);
+	            $line .= str_pad($col_1, $qty_w, " ", STR_PAD_RIGHT) . str_pad($strings[$i], $desc_w, ".", STR_PAD_RIGHT) . " " . str_pad($col_3, $amt_w, " ", STR_PAD_LEFT);
 	        else
-	            $line .= str_pad($strings[$i], strlen($strings[$i]) + 4, " ", STR_PAD_LEFT);
+	            $line .= str_repeat(" ", $qty_w) . $strings[$i];
 
 	        $line .= "\n";
 	    }
 
-	    $line .= "-------------------------------------------\n";
+	    $line .= str_repeat("-", $cols)."\n";
 
 	    return $line;
 	}
@@ -1104,22 +1108,27 @@ class Sales extends Admin_Controller{
 			$this->load->library('printing');
 			list($printer, $connector) = $this->printing->canvas();
 
-			//logo
+			// every line is laid out for the paper of the printer this receipt goes to (58 mm = 32 columns, 80 mm = 42/48)
+			$receipt_printer = $this->printing->receiptPrinter();
+			$cols = $this->printing->cols($receipt_printer);
+			$rule = $this->printing->rule($cols);
+
+			//logo (scaled down to the paper width)
 			$printer->setJustification(Printer::JUSTIFY_CENTER);
-			$logo = EscposImage::load($logo_path, false);
+			$logo = $this->printing->logo($logo_path, $cols);
 			//$printer->graphics($logo);
 			$printer->bitImage($logo);
 			$printer->selectPrintMode(Printer::MODE_UNDERLINE);
-			$printer->text("\n\"".$receipt_tagline."\"");
+			$printer->text("\n".implode("\n", $this->printing->wrap($this->asciiText("\"".$receipt_tagline."\""), $cols)));
 			$printer->selectPrintMode();
 			$printer->feed(2);
 
 			if( !$copy ){
 
 				$printer->setTextSize(1,1);
-				$printer->text("RUC: ".$receipt_ruc."\n");
-				$printer->text("Direccion: ".$receipt_address);
-				$printer->text("Telefono: ".$receipt_phone);
+				$printer->text(implode("\n", $this->printing->wrap("RUC: ".$receipt_ruc, $cols))."\n");
+				$printer->text(implode("\n", $this->printing->wrap($this->asciiText("Direccion: ".$receipt_address), $cols))."\n");
+				$printer->text(implode("\n", $this->printing->wrap("Telefono: ".$receipt_phone, $cols))."\n");
 				$printer->selectPrintMode();
 				$printer->feed(2);
 			}
@@ -1142,10 +1151,10 @@ class Sales extends Admin_Controller{
 
 			//products header
 			$printer->setJustification(Printer::JUSTIFY_LEFT);
-			$printer->text( str_pad('Cant.', 4, ' ', STR_PAD_RIGHT) );
-			$printer->text( str_pad('Descripción', 24, ' ', STR_PAD_RIGHT) );
-			$printer->text( str_pad("Subtotal", 12, ' ', STR_PAD_LEFT) . str_repeat(' ', 3) . "\n" );
-			$printer->text( "-------------------------------------------\n" );
+			$printer->text( str_pad('Cant', 4, ' ', STR_PAD_RIGHT) ); // exactly the quantity column (a 5-character header pushed the row one column over)
+			$printer->text( str_pad('Descripcion', max(8, $cols - 17), ' ', STR_PAD_RIGHT) );
+			$printer->text( str_pad("Subtotal", 13, ' ', STR_PAD_LEFT) . "\n" );
+			$printer->text( $rule );
 			$printer->selectPrintMode();
 
 			//products
@@ -1165,24 +1174,27 @@ class Sales extends Admin_Controller{
 
 					$d->quantity,
 					$d->name,
-					"C$".number_format( $subtotal_cor,2)
+					"C$".number_format( $subtotal_cor,2),
+					$cols
 				));
 
 				if( !empty($d->mods_text) ){
-					$printer->text( '  * '.$this->asciiText($d->mods_text)."\n" );
+					foreach( $this->printing->wrap($this->asciiText($d->mods_text), $cols - 4) as $n => $part ){
+						$printer->text( ($n === 0 ? '  * ' : '    ').$part."\n" );
+					}
 				}
 			}
 
 			if( (float) $sale->tip > 0 || (float) $sale->iva > 0 ){
 
-				$printer->text( str_repeat('-', 43)."\n" );
-				$printer->text( $this->format_columns( '', 'Subtotal', "C$".number_format( $total_dol, 2 ) ) );
+				$printer->text( $rule );
+				$printer->text( $this->format_columns( '', 'Subtotal', "C$".number_format( $total_dol, 2 ), $cols ) );
 
 				if( (float) $sale->iva > 0 ){
-					$printer->text( $this->format_columns( '', 'IVA', "C$".number_format( $sale->iva, 2 ) ) );
+					$printer->text( $this->format_columns( '', 'IVA', "C$".number_format( $sale->iva, 2 ), $cols ) );
 				}
 				if( (float) $sale->tip > 0 ){
-					$printer->text( $this->format_columns( '', 'Propina', "C$".number_format( $sale->tip, 2 ) ) );
+					$printer->text( $this->format_columns( '', 'Propina', "C$".number_format( $sale->tip, 2 ), $cols ) );
 				}
 
 				$total_dol += (float) $sale->tip + (float) $sale->iva;
@@ -1195,14 +1207,13 @@ class Sales extends Admin_Controller{
 			//totals
 			$printer->feed();
 			$printer->setJustification(Printer::JUSTIFY_LEFT);
-			$label_width = 20;
-			//$printer->text(str_pad("Total en Dolares:", $label_width, ' ', STR_PAD_RIGHT)."$".number_format($total_dol,2)."\n" );
-			$printer->text(str_pad("Total en Cordobas:", $label_width, ' ', STR_PAD_RIGHT)."C$".number_format($total_cor,2)."\n" );
+			//$printer->text($this->printing->pair("Total en Dolares:", "$".number_format($total_dol,2), $cols));
+			$printer->text($this->printing->pair("Total en Cordobas:", "C$".number_format($total_cor,2), $cols));
 
 			$printer->selectPrintMode(Printer::MODE_EMPHASIZED);
-			$printer->text(str_pad("Total a pagar:", $label_width, ' ', STR_PAD_RIGHT)."C$".number_format($total_a_pagar_cor,2)."\n" );
+			$printer->text($this->printing->pair("Total a pagar:", "C$".number_format($total_a_pagar_cor,2), $cols));
 			$printer->selectPrintMode();
-			$printer->text( "-------------------------------------------\n" );
+			$printer->text( $rule );
 
 			$methods = [
 				'cash' => 'Efectivo',
@@ -1220,16 +1231,16 @@ class Sales extends Admin_Controller{
 					$dol = floatval($pay->dolar);
 
 					if( $cor > 0 ){
-						$printer->text(str_pad($methods[$pay->payment_method].":", $label_width, ' ', STR_PAD_RIGHT)."C$".number_format($pay->cordoba,2)."\n" );
+						$printer->text($this->printing->pair($methods[$pay->payment_method].":", "C$".number_format($pay->cordoba,2), $cols));
 					}
 
 					if( $dol > 0 ){
-						$printer->text(str_pad($methods[$pay->payment_method].":", $label_width, ' ', STR_PAD_RIGHT)."$".number_format($pay->dolar,2)."\n" );
+						$printer->text($this->printing->pair($methods[$pay->payment_method].":", "$".number_format($pay->dolar,2), $cols));
 					}
 
 					if( $pay->payment_method === 'cupon' && floatval($pay->cupon_discount_rate) > 0 ){
 						$neto = $cor * (1 - floatval($pay->cupon_discount_rate) / 100);
-						$printer->text("  Desc. cupón: ".number_format($pay->cupon_discount_rate,2)."% (neto C$".number_format($neto,2).")\n" );
+						$printer->text(implode("\n", $this->printing->wrap("  Desc. cupon: ".number_format($pay->cupon_discount_rate,2)."% (neto C$".number_format($neto,2).")", $cols))."\n" );
 					}
 
 					$dol_to_cor = $dol * $sale->dollar_ex_sell;
@@ -1246,11 +1257,11 @@ class Sales extends Admin_Controller{
 				$dol = floatval($pay->dolar);
 
 				if( $cor > 0 ){
-					$printer->text(str_pad($methods[$pay->payment_method].":", $label_width, ' ', STR_PAD_RIGHT)."C$".number_format($pay->cordoba,2)."\n" );
+					$printer->text($this->printing->pair($methods[$pay->payment_method].":", "C$".number_format($pay->cordoba,2), $cols));
 				}
 
 				if( $dol > 0 ){
-					$printer->text(str_pad($methods[$pay->payment_method].":", $label_width, ' ', STR_PAD_RIGHT)."$".number_format($pay->dolar,2)."\n" );
+					$printer->text($this->printing->pair($methods[$pay->payment_method].":", "$".number_format($pay->dolar,2), $cols));
 				}
 
 				$dol_to_cor = $dol * $sale->dollar_ex_sell;
@@ -1266,7 +1277,7 @@ class Sales extends Admin_Controller{
 
 					if( $change_cordobas > 0 || $change_dollars > 0 ){
 						$printer->selectPrintMode(Printer::MODE_EMPHASIZED);
-						$printer->text(str_pad("Cambio:", $label_width, ' ', STR_PAD_RIGHT)."C$".number_format($change_cordobas,2)." + $".number_format($change_dollars,2)."\n" );
+						$printer->text($this->printing->pair("Cambio:", "C$".number_format($change_cordobas,2)." + $".number_format($change_dollars,2), $cols));
 						$printer->selectPrintMode();
 					}
 				}else{
@@ -1275,7 +1286,7 @@ class Sales extends Admin_Controller{
 					$change_dollars = $change_cordobas / $sale->dollar_ex_buy;
 
 					$printer->selectPrintMode(Printer::MODE_EMPHASIZED);
-					$printer->text(str_pad("Cambio:", $label_width, ' ', STR_PAD_RIGHT)."$".number_format($change_dollars,2)." (C$".number_format($change_cordobas,2).")\n" );
+					$printer->text($this->printing->pair("Cambio:", "$".number_format($change_dollars,2)." (C$".number_format($change_cordobas,2).")", $cols));
 					$printer->selectPrintMode();
 				}
 			}
@@ -1304,17 +1315,19 @@ class Sales extends Admin_Controller{
 			//customer + seller info
 			$printer->feed(2);
 			$printer->setJustification(Printer::JUSTIFY_LEFT);
-			$printer->text("Cliente: ".$sale->client);
+			$printer->text(implode("\n", $this->printing->wrap($this->asciiText("Cliente: ".$sale->client), $cols)));
 			$printer->feed(1);
-			$printer->text("Vendedor: ".$sale->name);
+			$printer->text(implode("\n", $this->printing->wrap($this->asciiText("Vendedor: ".$sale->name), $cols)));
 			$printer->feed(2);
 
 			//footer
 			$printer->setJustification(Printer::JUSTIFY_CENTER);
 			$printer->selectPrintMode(Printer::MODE_FONT_B);
-			$printer->text($receipt_footer_notice);
+			// Font B is 9 dots wide: more characters fit on the same paper
+			$cols_b = (int) floor($this->printing->dots($cols) / 9);
+			$printer->text(implode("\n", $this->printing->wrap($this->asciiText($receipt_footer_notice), $cols_b)));
 			$printer->feed(1);
-			$printer->text($receipt_footer_thanks);
+			$printer->text(implode("\n", $this->printing->wrap($this->asciiText($receipt_footer_thanks), $cols_b)));
 			$printer->feed(2);
 			$printer->cut();
 

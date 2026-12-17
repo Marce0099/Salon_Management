@@ -522,6 +522,8 @@ class Kitchen extends Admin_Controller{
 
 			list($printer, $conn) = $this->printing->canvas();
 
+			$cols = $this->printing->cols($station);
+
 			$this->ticketHeader($printer, $station, $item->id_order);
 			$printer->setJustification(Printer::JUSTIFY_CENTER);
 			$printer->setEmphasis(TRUE);
@@ -530,12 +532,12 @@ class Kitchen extends Admin_Controller{
 			$printer->setTextSize(1, 1);
 			$printer->setEmphasis(FALSE);
 			$printer->text("NO PREPARAR\n");
-			$this->ticketTable($printer, $tab, time());
+			$this->ticketTable($printer, $tab, time(), $cols);
 
-			$this->ticketLine($printer, $qty, $line);
+			$this->ticketLine($printer, $qty, $line, $cols);
 
-			$printer->text("------------------------------------------\n");
-			$printer->text(wordwrap('Motivo: '.$this->ascii($reason), 42, "\n", TRUE)."\n");
+			$printer->text($this->printing->rule($cols));
+			$printer->text(implode("\n", $this->printing->wrap('Motivo: '.$this->ascii($reason), $cols))."\n");
 			$printer->feed(3);
 			$printer->cut();
 
@@ -557,9 +559,10 @@ class Kitchen extends Admin_Controller{
 	private function renderTicket($order, $tab, $items, $station){
 
 		list($printer, $conn) = $this->printing->canvas();
+		$cols = $this->printing->cols($station);
 
 		$this->ticketHeader($printer, $station, $order->id_order);
-		$this->ticketTable($printer, $tab, strtotime($order->created_at));
+		$this->ticketTable($printer, $tab, strtotime($order->created_at), $cols);
 
 		$course = NULL;
 		foreach( $items as $i ){
@@ -571,10 +574,10 @@ class Kitchen extends Admin_Controller{
 				$printer->setEmphasis(FALSE);
 			}
 
-			$this->ticketLine($printer, $i->quantity, $i);
+			$this->ticketLine($printer, $i->quantity, $i, $cols);
 		}
 
-		$printer->text("------------------------------------------\n");
+		$printer->text($this->printing->rule($cols));
 		$printer->feed(3);
 		$printer->cut();
 
@@ -586,42 +589,48 @@ class Kitchen extends Admin_Controller{
 
 		$printer->setJustification(Printer::JUSTIFY_CENTER);
 		$printer->setTextSize(2, 2);
-		$printer->text(($station ? strtoupper(mb_substr($this->ascii($station->name), 0, 20, 'UTF-8')) : 'COCINA')."\n");
+		// double-width characters: only half as many fit on a line
+		$printer->text(($station ? strtoupper(mb_substr($this->ascii($station->name), 0, max(1, (int) floor($this->printing->cols($station) / 2)), 'UTF-8')) : 'COCINA')."\n");
 		$printer->setTextSize(1, 1);
 		$printer->text("Pedido #".(int) $id_order."\n");
 		$printer->feed(1);
 	}
 
 	/** Table, waiter and time block. */
-	private function ticketTable($printer, $tab, $time){
+	private function ticketTable($printer, $tab, $time, $cols){
 
 		$printer->setJustification(Printer::JUSTIFY_LEFT);
 		$printer->setEmphasis(TRUE);
-		$printer->text("Mesa: ".$this->ascii($tab->table_label)." (".$this->ascii($tab->area_name).")\n");
+		$printer->text(implode("\n", $this->printing->wrap("Mesa: ".$this->ascii($tab->table_label)." (".$this->ascii($tab->area_name).")", $cols))."\n");
 		$printer->setEmphasis(FALSE);
-		$printer->text("Mesero: ".$this->ascii($tab->waiter)."\n");
+		$printer->text(implode("\n", $this->printing->wrap("Mesero: ".$this->ascii($tab->waiter), $cols))."\n");
 		$printer->text("Hora: ".date('d/m/Y h:i A', $time)."\n");
-		$printer->text("------------------------------------------\n");
+		$printer->text($this->printing->rule($cols));
 	}
 
 	/** One dish: quantity and name in double size, then its modifiers and note. */
-	private function ticketLine($printer, $qty, $line){
+	private function ticketLine($printer, $qty, $line, $cols){
 
+		// double size = half the characters per line: wrap the dish name ourselves
 		$printer->setTextSize(2, 2);
-		$printer->text((int) $qty." x ".$this->ascii($line->product_name)."\n");
+		foreach( $this->printing->wrap((int) $qty." x ".$this->ascii($line->product_name), max(8, (int) floor($cols / 2))) as $part ){
+			$printer->text($part."\n");
+		}
 		$printer->setTextSize(1, 1);
 
 		foreach( $line->mods as $mod_text ){
-			// bold, wrapped at 36 chars; continuation lines stay indented so they never look detached from their dish
+			// bold, wrapped to the paper; continuation lines stay indented so they never look detached from their dish
 			$printer->setEmphasis(TRUE);
-			foreach( explode("\n", wordwrap($this->ascii($mod_text), 36, "\n", TRUE)) as $n => $part ){
+			foreach( $this->printing->wrap($this->ascii($mod_text), max(10, $cols - 6)) as $n => $part ){
 				$printer->text(($n === 0 ? "   ** " : "      ").$part."\n");
 			}
 			$printer->setEmphasis(FALSE);
 		}
 
 		if( $line->notes ){
-			$printer->text("   >> ".$this->ascii($line->notes)."\n");
+			foreach( $this->printing->wrap($this->ascii($line->notes), max(10, $cols - 6)) as $n => $part ){
+				$printer->text(($n === 0 ? "   >> " : "      ").$part."\n");
+			}
 		}
 	}
 }

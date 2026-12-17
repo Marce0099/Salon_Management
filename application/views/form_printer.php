@@ -28,6 +28,14 @@
 		<div class="form-group"><label id="lbl-address">Dirección IP</label><input type="text" name="address" maxlength="150" class="form-control" value="<?php echo $is_edit ? htmlspecialchars($printer->address) : ''; ?>">
 			<small class="text-muted" id="hint-address"></small></div>
 		<div class="form-group" id="grp-port"><label>Puerto</label><input type="text" inputmode="numeric" name="port" maxlength="5" class="form-control" value="<?php echo $is_edit ? (int) $printer->port : '9100'; ?>"><small class="text-muted">Casi todas las impresoras térmicas usan 9100.</small></div>
+		<?php $pc = $is_edit ? (int) $printer->paper_cols : 42; ?>
+		<div class="form-group"><label>Ancho del papel</label>
+			<select name="paper_cols" class="form-control">
+				<option value="32" <?php echo $pc === 32 ? 'selected' : ''; ?>>58 mm (32 caracteres por línea)</option>
+				<option value="42" <?php echo $pc === 42 ? 'selected' : ''; ?>>80 mm (42 caracteres por línea)</option>
+				<option value="48" <?php echo $pc === 48 ? 'selected' : ''; ?>>80 mm, área de impresión ancha (48 caracteres)</option>
+			</select>
+			<small class="text-muted">Los tickets se arman a este ancho. Si el texto o el logo se salen del papel, elija un ancho menor y pulse "Probar": la última cifra de la regla debe quedar justo en el borde.</small></div>
 		<input type="hidden" name="tk" id="tk" value="<?php echo $tk; ?>">
 		<button class="btn btn-primary" id="btn-submit">Guardar</button>
 		<a href="<?php echo base_url('printers'); ?>" class="btn btn-default">Cancelar</a>
