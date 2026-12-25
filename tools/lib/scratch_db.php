@@ -20,6 +20,11 @@ function scratch_db_ensure($root, $testDb, $live){
 			$ca = $pdo->query('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '.$pdo->quote($live))->fetchColumn();
 			$cb = $pdo->query('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = '.$pdo->quote($testDb))->fetchColumn();
 			$stale = ($ca != $cb);
+			if( !$stale ){   // a column whose type changed (e.g. DECIMAL widened) too
+				$q = 'SELECT MD5(GROUP_CONCAT(CONCAT(table_name, column_name, column_type) ORDER BY table_name, column_name)) FROM information_schema.columns WHERE table_schema = ';
+				$pdo->exec('SET SESSION group_concat_max_len = 16777216');
+				$stale = ($pdo->query($q.$pdo->quote($live))->fetchColumn() !== $pdo->query($q.$pdo->quote($testDb))->fetchColumn());
+			}
 		}
 	}
 	if( $exists && !$stale && !getenv('TEST_REBUILD') ){ return; }

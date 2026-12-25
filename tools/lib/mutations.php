@@ -144,4 +144,11 @@ return array(
 	array('test' => 'test_paper_width', 'name' => 'printer form accepts any paper width', 'file' => 'application/controllers/Printers.php',
 		'search' => "elseif( is_string(\$cols_in) && in_array(\$cols_in, array('32', '42', '48'), TRUE) ){", 'replace' => "elseif( is_string(\$cols_in) ){"),
 
+	array('test' => 'test_print_resilience', 'name' => 'a printed job can be delivered again (double copy)', 'file' => 'application/libraries/Printing.php',
+		'search' => "WHERE id_job = ? AND (status IN (\"pending\",\"failed\") OR", 'replace' => "WHERE id_job = ? AND (status IN (\"pending\",\"failed\",\"printed\") OR"),
+	array('test' => 'test_print_resilience', 'name' => 'a failed network job is reported as printed', 'file' => 'application/libraries/Printing.php',
+		'search' => "return 'The printer stopped accepting data ('.\$off", 'replace' => "return '';// "),
+	array('test' => 'test_print_resilience', 'name' => 'reprint does not cancel the older unprinted copy', 'file' => 'application/libraries/Printing.php',
+		'search' => "\t\t\t.' AND payload = UNHEX('.\$db->escape(bin2hex(\$job->payload)).')');", 'replace' => "\t\t\t.' AND 1 = 0');"),
+
 );

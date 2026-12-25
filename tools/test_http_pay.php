@@ -207,6 +207,20 @@ foreach( array('move', 'merge', 'split') as $kind ){
 }
 t_ok('pay vs move/merge/split at the same instant (24 trials: '.$paidN.' paid, '.$editedN.' edits won): charged = held, never both', !$bad, implode(' | ', array_slice($bad, 0, 4)));
 
+// ---------- big amounts: sale_payments was DECIMAL(7,2) and silently clamped anything above 99,999.99 (migration 041) ----------
+$CI->db->query('DELETE FROM sale_payments'); $CI->db->query('DELETE FROM sale_products'); $CI->db->query('DELETE FROM sales');
+list($tab, $bill, $p) = new_bill(1);
+$CI->db->where('id_bill', $bill)->update('order_items', array('unit_price' => '150000.00'));
+$CI->db->query('UPDATE cash SET open_quantity = "500000" WHERE close_date_time IS NULL');
+$r = try_pay($S[0], $C, $bill, '200000', array('change_cordoba_given' => '12500', 'change_dollar_given' => '0'));
+t_ok('a C$187,500 bill paid with C$200,000 cash is accepted', $r['type'] === 'success', json_encode($r));
+$pay = $CI->db->get('sale_payments')->row();
+t_ok('...the payment row keeps the real amount, not 99,999.99', $pay && (float) $pay->cordoba >= 187500 && (float) $pay->cordoba <= 200000 && (float) $pay->cordoba != 99999.99, json_encode($pay));
+$sale = $CI->db->get('sales')->row(); if( $sale && $sale->file ){ $made[] = $sale->file; }
+$ct = $CI->db->query('SELECT column_name, column_type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = "sale_payments" AND column_name IN ("cordoba","dolar","change_cordoba_given","change_dollar_given","change_rounding_cordoba")')->result();
+$narrow = array(); foreach( $ct as $c2 ){ if( $c2->column_type !== 'decimal(12,2)' ){ $narrow[] = $c2->column_name.' '.$c2->column_type; } }
+t_ok('all five sale_payments money columns are DECIMAL(12,2)', count($ct) === 5 && !$narrow, implode(', ', $narrow));
+
 // ---------- expired session mid-checkout ----------
 list($tab, $bill, $p) = new_bill(1);
 list($tkx) = form_tk($S[0], $bill, $C);
