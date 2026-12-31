@@ -29,6 +29,10 @@
 	/* fixed-layout / already-responsive tables keep real table layout */
 	.right_col table.table#invoice-table, .right_col table.table#tbl, .right_col table.table#bill-extras-table{ display:table; overflow-x:visible; }
 	.right_col table.table td.text-nowrap, .right_col table.table th.text-nowrap{ white-space:nowrap; }
+	/* checkout lines: the table scrolls, so its inputs must keep a readable width (a price was cut to "12") */
+	#products-sale .p-price{ min-width:96px; }
+	#products-sale .p-discount{ min-width:84px; }
+	#products-sale .atendido-name{ min-width:140px; }
 
 	/* forms: stack labels above inputs */
 	.form-horizontal .control-label{ text-align:left !important; padding-bottom:4px; }

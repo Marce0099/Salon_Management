@@ -97,7 +97,7 @@
 	</div>
 	<div class="form-group" style="margin-bottom: 10px;">
 		<div class="col-md-offset-2 col-sm-offset-3 col-md-6 col-sm-6">
-			<button type="button" class="btn btn-warning" id="add_payment" style="white-space: nowrap;">Agregar mas forma de pago</button>
+			<button type="button" class="btn btn-warning" id="add_payment" style="white-space: nowrap;">Agregar otra forma de pago</button>
 		</div>
 	</div>
 	<div class="form-group" style="margin-bottom: 10px;">
