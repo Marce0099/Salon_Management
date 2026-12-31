@@ -30,7 +30,8 @@ function scratch_db_ensure($root, $testDb, $live){
 	if( $exists && !$stale && !getenv('TEST_REBUILD') ){ return; }
 
 	$bin = 'C:/xampp/mysql/bin/';
-	$auth = ' -h '.escapeshellarg(app_env('DB_HOSTNAME', 'localhost')).' -u '.escapeshellarg(app_env('DB_USERNAME')).(app_env('DB_PASSWORD') !== '' ? ' -p'.escapeshellarg(app_env('DB_PASSWORD')) : '');
+	// the port too: without it these commands would reach the default server whatever DB_PORT says
+	$auth = ' -h '.escapeshellarg(app_env('DB_HOSTNAME', 'localhost')).' -P '.(int)app_env('DB_PORT', '3306').' -u '.escapeshellarg(app_env('DB_USERNAME')).(app_env('DB_PASSWORD') !== '' ? ' -p'.escapeshellarg(app_env('DB_PASSWORD')) : '');
 	$pdo->exec('DROP DATABASE IF EXISTS `'.$testDb.'`');
 	$pdo->exec('CREATE DATABASE `'.$testDb.'` CHARACTER SET utf8 COLLATE utf8_general_ci');
 	$tmp = sys_get_temp_dir().DIRECTORY_SEPARATOR.'scratch_'.getmypid().'.sql';

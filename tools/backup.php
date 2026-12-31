@@ -3,6 +3,10 @@
  * Backup / restore of the restaurant database, uploads/ and .env (CLI only).
  *
  *   php tools/backup.php backup              new backup folder, then verified
+ *     --copy=<folder>   also keep a checked copy there (USB, network, synced folder; must exist).
+ *                       Backups it is missing (drive was unplugged) are copied on the next run.
+ *     --keep=<n>        then delete all but the newest n backups of this database, in both places
+ *     --log=<file>      append one line per result (for unattended runs)
  *   php tools/backup.php verify <folder>     prove an existing backup restores exactly
  *   php tools/backup.php restore <folder> --target=<database> [--yes]
  *
@@ -19,12 +23,15 @@ $root = dirname(__DIR__);
 define('FCPATH', $root.'/');
 require_once $root.'/application/config/env.php';
 
-function fail($msg){ fwrite(STDERR, "FAILED: $msg\n"); exit(1); }
+$logFile = NULL;
+function note($line){ global $logFile; if( $logFile ){ @file_put_contents($logFile, date('Y-m-d H:i:s').' '.str_replace(array("\r", "\n"), ' ', $line)."\n", FILE_APPEND | LOCK_EX); } }
+function fail($msg){ note("FAILED: $msg"); fwrite(STDERR, "FAILED: $msg\n"); exit(1); }
 
 $args = array(); $opt = array();
 foreach( array_slice($argv, 1) as $a ){
 	if( preg_match('/^--([a-z]+)(?:=(.*))?$/s', $a, $m) ){ $opt[$m[1]] = isset($m[2]) ? $m[2] : TRUE; } else { $args[] = $a; }
 }
+if( isset($opt['log']) && is_string($opt['log']) ){ $logFile = $opt['log']; }
 $live   = app_env('DB_NAME', 'restaurant');
 $source = isset($opt['source']) ? $opt['source'] : $live;
 $dir    = isset($opt['dir']) ? $opt['dir'] : dirname($root).'/backups/restaurant';
@@ -105,14 +112,77 @@ function copy_to($from, $to){
 	if( !copy($from, $to) ){ fail("cannot copy $from"); }
 }
 
+/** '' when the folder matches its manifest, else what is wrong. */
+function damage($folder){
+	$m = json_decode((string)@file_get_contents($folder.'/manifest.json'), TRUE);
+	if( !is_array($m) || !isset($m['files']['db.sql']) ){ return "$folder is not a backup (no manifest.json)"; }
+	foreach( $m['files'] as $rel => $sha ){
+		if( !is_file($folder.'/'.$rel) || hash_file('sha256', $folder.'/'.$rel) !== $sha ){ return "backup is damaged: $rel is missing or changed"; }
+	}
+	return '';
+}
+
 /** Checks the folder against its manifest (damaged, edited or half-copied backups are refused). */
 function check_files($folder){
-	$m = json_decode((string)@file_get_contents($folder.'/manifest.json'), TRUE);
-	if( !is_array($m) || !isset($m['files']['db.sql']) ){ fail("$folder is not a backup (no manifest.json)"); }
-	foreach( $m['files'] as $rel => $sha ){
-		if( !is_file($folder.'/'.$rel) || hash_file('sha256', $folder.'/'.$rel) !== $sha ){ fail("backup is damaged: $rel is missing or changed"); }
+	$e = damage($folder);
+	if( $e !== '' ){ fail($e); }
+	return json_decode(file_get_contents($folder.'/manifest.json'), TRUE);
+}
+
+/** Finished backups of one database in a folder, newest first (never .partial or foreign folders). */
+function backups_of($dir, $db){
+	$out = array();
+	foreach( (array)@scandir($dir) as $n ){
+		if( preg_match('/^\d{8}_\d{6}_'.preg_quote($db, '/').'(_\d+)?$/D', $n) && is_dir("$dir/$n") ){ $out[] = $n; }
 	}
-	return $m;
+	natsort($out);
+	return array_reverse($out);
+}
+
+function remove_tree($d){
+	if( is_link($d) || is_file($d) ){ return @unlink($d); }
+	foreach( array_diff((array)@scandir($d), array('.', '..')) as $f ){ remove_tree("$d/$f"); }
+	return @rmdir($d);
+}
+
+/** Copies one backup folder; it gets its final name only after every checksum matches. */
+function mirror($from, $to){
+	$part = $to.'.partial';
+	if( file_exists($part) ){ remove_tree($part); }
+	if( !@mkdir($part) ){ return "cannot create $part"; }
+	foreach( files_under($from) as $rel => $path ){
+		if( !is_dir(dirname("$part/$rel")) && !@mkdir(dirname("$part/$rel"), 0777, TRUE) ){ return "cannot create a folder in $part"; }
+		if( !@copy($path, "$part/$rel") ){ return "cannot copy $rel to $part (disk full or removed?)"; }
+	}
+	$e = damage($part);
+	if( $e !== '' ){ return $e; }
+	if( file_exists($to) && !remove_tree($to) ){ return "cannot replace the damaged copy $to"; }
+	return @rename($part, $to) ? '' : "cannot rename $part";
+}
+
+/** Sends to $copy every backup it is missing (only those --keep would retain). Returns the error or ''. */
+function copy_missing($root, $db, $dir, $copy, $keep){
+	$real = realpath($copy);
+	if( $real === FALSE || !is_dir($real) ){ return "copy folder $copy is not available"; }
+	$real = str_replace('\\', '/', $real);
+	if( stripos($real.'/', str_replace('\\', '/', $root).'/') === 0 ){ return 'the copy folder must be outside the web root'; }
+	if( strcasecmp($real, str_replace('\\', '/', realpath($dir))) === 0 ){ return 'the copy folder must not be the backup folder'; }
+	$all = backups_of($dir, $db);
+	if( $keep ){ $all = array_slice($all, 0, $keep); }
+	$errors = array();
+	foreach( $all as $n ){
+		if( is_dir("$real/$n") && damage("$real/$n") === '' ){ continue; }
+		$e = damage("$dir/$n");   // never spread a damaged original
+		if( $e === '' ){ $e = mirror("$dir/$n", "$real/$n"); }
+		if( $e !== '' ){ $errors[] = $e; }
+	}
+	return implode('; ', $errors);
+}
+
+function prune($dir, $db, $keep){
+	foreach( array_slice(backups_of($dir, $db), $keep) as $n ){
+		if( !remove_tree("$dir/$n") ){ note("WARNING: could not delete old backup $dir/$n"); }
+	}
 }
 
 /** Loads the backup into a throwaway database and dumps it again: both dumps must match. */
@@ -152,9 +222,27 @@ function backup($root, $db, $dir){
 
 $cmd = isset($args[0]) ? $args[0] : '';
 if( $cmd === 'backup' ){
+	$keep = 0;
+	if( isset($opt['keep']) ){   // checked before anything is written or deleted
+		if( !is_string($opt['keep']) || !preg_match('/^[1-9]\d{0,3}$/D', $opt['keep']) ){ fail('--keep must be a whole number from 1 to 9999'); }
+		$keep = (int)$opt['keep'];
+	}
+	if( isset($opt['copy']) && (!is_string($opt['copy']) || $opt['copy'] === '') ){ fail('--copy needs a folder'); }
+	if( !is_dir($dir) && !@mkdir($dir, 0777, TRUE) ){ fail("cannot create $dir"); }
+	$lock = @fopen("$dir/.lock", 'c');   // released when the process ends
+	if( !$lock || !flock($lock, LOCK_EX | LOCK_NB) ){ fail('another backup is already running'); }
 	$folder = backup($root, db_name($source), $dir);
 	$m = check_files($folder);
 	echo "OK backup verified: $folder\n(".count($m['files'])." files, database dump ".number_format(filesize("$folder/db.sql"))." bytes)\n";
+	if( isset($opt['copy']) ){
+		$copy = rtrim($opt['copy'], '/\\').'/';
+		$e = copy_missing($root, $source, $dir, $copy, $keep);
+		if( $e !== '' ){ fail("local backup $folder is OK, but the second copy failed: $e"); }   // nothing is pruned
+		if( $keep ){ prune(rtrim($copy, '/'), $source, $keep); }
+		echo "OK second copy in $copy\n";
+	}
+	if( $keep ){ prune($dir, $source, $keep); }
+	note("OK $folder".(isset($opt['copy']) ? ' + copy' : ''));
 }
 elseif( $cmd === 'verify' && isset($args[1]) ){
 	verify(rtrim($args[1], '/\\'));

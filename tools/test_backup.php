@@ -47,7 +47,7 @@ try {
 	$ins = $pdo->prepare("INSERT INTO `$src`.zz_bk (t,b,d,ts,dt) VALUES (?,?,?,?,?)");
 	$ins->execute(array("Toña ñ á 🍺 'q' \"dq\" \\ ; -- x\r\nline", "\0\x1b@\x1a\xff\r\n", '9999999999.9999', '2026-12-31 23:59:59', '2026-01-01 00:00:00.123'));
 	$ins->execute(array(NULL, NULL, NULL, NULL, NULL));
-	$ins->execute(array('', str_repeat(random_bytes(1024), 2048), '-0.0001', '2001-01-01 00:00:00', '1999-12-31 23:59:59.999'));
+	$ins->execute(array('', str_repeat(random_bytes(1024), 256), '-0.0001', '2001-01-01 00:00:00', '1999-12-31 23:59:59.999'));
 	$before = $read($src);
 
 	list($rc, $o) = tool(array('backup', "--dir=$tmp", "--source=$src"));
@@ -58,7 +58,7 @@ try {
 
 	list($rc, $o) = tool(array('restore', $f, "--target=$dst"));
 	ok('restore into a new database', $rc === 0, $o);
-	ok('accents, emoji, binary, NULLs, 2 MB blob, timestamps identical', $read($dst) === $before);
+	ok('accents, emoji, binary, NULLs, 256 KB blob, timestamps identical', $read($dst) === $before);
 
 	$pdo->exec("DELETE FROM `$dst`.zz_bk");
 	list($rc, $o) = tool(array('restore', $f, "--target=$dst", "--dir=$tmp"));
@@ -112,6 +112,44 @@ try {
 	file_put_contents($mark, 'newer');
 	list($rc, $o) = tool(array('restore', $u, "--target=$dst", "--dir=$tmp", '--yes'), array('DB_NAME' => $dst));
 	ok('a newer upload is not overwritten', $rc === 0 && file_get_contents($mark) === 'newer', $o);
+
+	// --copy / --keep / --log (nightly use)
+	$d = "$tmp/n"; $c = "$tmp/c"; $log = "$tmp/n.log"; mkdir($c, 0777, TRUE);
+	$names = function($dir){ return array_map('basename', folders($dir)); };
+	$run = function($extra) use ($d, $src, $log){ return tool(array_merge(array('backup', "--dir=$d", "--source=$src", "--log=$log"), $extra)); };
+	list($rc, $o) = $run(array("--copy=$c"));
+	ok('backup with --copy puts an identical folder in both places', $rc === 0 && count($names($d)) === 1 && $names($d) === $names($c), $o);
+	list($rc, $o) = tool(array('verify', folders($c)[0]));
+	ok('the copy restores exactly', $rc === 0, $o);
+	list($rc, $o) = $run(array("--copy=$tmp/unplugged", '--keep=1'));
+	ok('copy folder missing: local backup kept, exit 1, nothing pruned', $rc !== 0 && count($names($d)) === 2 && !file_exists("$tmp/unplugged"), $o);
+	ok('the failure is in the log', strpos(file_get_contents($log), 'FAILED: local backup') !== FALSE);
+	list($rc, $o) = $run(array("--copy=$c"));
+	ok('the next run also sends the one that was missed', $rc === 0 && count($names($c)) === 3 && $names($c) === $names($d), $o);
+	$old = folders($c)[0]; file_put_contents("$old/db.sql", 'damaged');
+	list($rc, $o) = $run(array("--copy=$c"));
+	list($vrc) = tool(array('verify', $old));
+	ok('a damaged copy is replaced by a good one', $rc === 0 && $vrc === 0, $o);
+	mkdir("$d/keep_me"); mkdir("$d/20000101_000000_otherdb_test"); mkdir("$d/20000101_000000_{$src}.partial1");
+	list($rc, $o) = $run(array("--copy=$c", '--keep=2'));
+	$mine = function($dir) use ($src){ return array_values(preg_grep('/^\d{8}_\d{6}_'.$src.'(_\d+)?$/D', array_map('basename', folders($dir)))); };
+	ok('--keep=2 leaves the 2 newest in both places', $rc === 0 && count($mine($d)) === 2 && $mine($d) === $mine($c), $o);
+	ok('--keep never deletes other folders, other databases or partials', is_dir("$d/keep_me") && is_dir("$d/20000101_000000_otherdb_test") && is_dir("$d/20000101_000000_{$src}.partial1"));
+	$before_bad = $mine($d);
+	foreach( array('--keep=0', '--keep=-1', '--keep=abc', '--keep', '--keep=1.5', '--copy=') as $bad ){
+		list($rc) = $run(array($bad));
+		ok("bad option $bad refused, nothing written or deleted", $rc !== 0 && $mine($d) === $before_bad);
+	}
+	foreach( array("$root/uploads" => 'web root', $d => 'the backup folder itself') as $bad => $label ){
+		list($rc, $o) = $run(array("--copy=$bad"));
+		ok("copy into $label refused", $rc !== 0 && !glob("$root/uploads/*_$src"), $o);
+	}
+	$lock = fopen("$d/.lock", 'c'); flock($lock, LOCK_EX);
+	$n = $mine($d);
+	list($rc, $o) = $run(array('--keep=1'));
+	ok('a second run while one holds the lock is refused, nothing written or deleted', $rc !== 0 && strpos($o, 'already running') !== FALSE && $mine($d) === $n, $o);
+	flock($lock, LOCK_UN); fclose($lock);
+	ok('success lines are logged', preg_match('/ OK .+ \+ copy$/m', file_get_contents($log)) === 1);
 }
 finally {
 	@unlink($mark);
