@@ -7,6 +7,7 @@
  *                       Backups it is missing (drive was unplugged) are copied on the next run.
  *     --keep=<n>        then delete all but the newest n backups of this database, in both places
  *     --log=<file>      append one line per result (for unattended runs)
+ *     --wait=<seconds>  if the database is not answering yet, keep trying that long before failing
  *   php tools/backup.php verify <folder>     prove an existing backup restores exactly
  *   php tools/backup.php restore <folder> --target=<database> [--yes]
  *
@@ -32,7 +33,13 @@ foreach( array_slice($argv, 1) as $a ){
 	if( preg_match('/^--([a-z]+)(?:=(.*))?$/s', $a, $m) ){ $opt[$m[1]] = isset($m[2]) ? $m[2] : TRUE; } else { $args[] = $a; }
 }
 if( isset($opt['log']) && is_string($opt['log']) ){ $logFile = $opt['log']; }
-$live   = app_env('DB_NAME', 'restaurant');
+// Nothing may die without a log line: the scheduled task hides the exit code (conhost --headless always returns 0).
+set_exception_handler(function($e){ fail($e->getMessage()); });
+register_shutdown_function(function(){
+	$e = error_get_last();
+	if( $e && ($e['type'] & (E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR)) ){ note('FAILED: '.$e['message']); }
+});
+$live  = app_env('DB_NAME', 'restaurant');
 $source = isset($opt['source']) ? $opt['source'] : $live;
 $dir    = isset($opt['dir']) ? $opt['dir'] : dirname($root).'/backups/restaurant';
 
@@ -49,6 +56,21 @@ function pdo(){
 			array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
 	}
 	return $pdo;
+}
+
+/** Keeps trying while the server is not answering (PC just booted, MySQL not started yet). Other errors fail at once. */
+function wait_for_db($seconds){
+	$until = time() + $seconds;
+	for( $tries = 0; ; $tries++ ){
+		try{ pdo(); return; }
+		catch( PDOException $e ){
+			if( !in_array((int)$e->getCode(), array(2002, 2003, 2006), TRUE) ){ throw $e; }
+			$left = $until - time();
+			if( $left <= 0 ){ fail("the database did not answer after waiting $seconds s: ".$e->getMessage()); }
+			if( $tries === 0 ){ note("WAITING up to $seconds s for the database: ".$e->getMessage()); }
+			sleep(min(10, $left));
+		}
+	}
 }
 
 function db_exists($name){
@@ -228,8 +250,14 @@ if( $cmd === 'backup' ){
 		$keep = (int)$opt['keep'];
 	}
 	if( isset($opt['copy']) && (!is_string($opt['copy']) || $opt['copy'] === '') ){ fail('--copy needs a folder'); }
+	$wait = 0;
+	if( isset($opt['wait']) ){
+		if( !is_string($opt['wait']) || !preg_match('/^(0|[1-9]\d{0,4})$/D', $opt['wait']) || $opt['wait'] > 86400 ){ fail('--wait must be a whole number of seconds from 0 to 86400'); }
+		$wait = (int)$opt['wait'];
+	}
+	if( $wait ){ wait_for_db($wait); }
 	if( !is_dir($dir) && !@mkdir($dir, 0777, TRUE) ){ fail("cannot create $dir"); }
-	$lock = @fopen("$dir/.lock", 'c');   // released when the process ends
+	$lock =@fopen("$dir/.lock", 'c');   // released when the process ends
 	if( !$lock || !flock($lock, LOCK_EX | LOCK_NB) ){ fail('another backup is already running'); }
 	$folder = backup($root, db_name($source), $dir);
 	$m = check_files($folder);
