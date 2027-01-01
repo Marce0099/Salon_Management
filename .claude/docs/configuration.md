@@ -30,6 +30,7 @@ Cases: `tools/env_cases.json` (PHP check: `C:/xampp/php/php.exe tools/test_env.p
 | `DB_PASSWORD` | empty | database password |
 | `DB_NAME` | none, **required** | database name |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, `EMAIL_FROM_NAME` | empty | SMTP (best effort) |
+| `OWNER_EMAIL` | empty | recipient of the cash open/close reports; if it, the host, user or password is empty, nothing is sent and the reason is logged |
 | `CI_ENCRYPTION_KEY` | empty | CodeIgniter only; no Rust equivalent needed |
 
 A missing `DB_USERNAME` or `DB_NAME` stops the request with "Database configuration missing" instead of trying to
