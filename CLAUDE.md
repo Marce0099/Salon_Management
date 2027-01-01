@@ -168,5 +168,6 @@ Informational only (never touches `products.stock`). Super registers storages at
 
 ## Known environment gaps
 
+- **Paper-out is invisible to the app** (AON PR-100 over USB, tested 2026-12-31): the job shows `printed` and Windows reports the printer as normal. The printer keeps the ticket and prints it when paper is put back; do NOT switch it off first (not tested, assume the ticket is lost; then use "reprint" in `/printers/queue`).
 - Printers `CAJA` / `COCINA` (seeded as Windows printers) may not exist (failed jobs stay in `/printers/queue`; the receipt PDF and HTML ticket always exist).
 - SMTP login fails on this machine (`sendOpenCash` is best-effort and only logs).
