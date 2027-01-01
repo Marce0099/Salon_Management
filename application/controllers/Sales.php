@@ -599,8 +599,9 @@ class Sales extends Admin_Controller{
 						"account" => $method === 'transfer' ? ($account_numbers[$i] ?? null) : null,
 						"cupon_code" => null,
 						"cupon_discount_rate" => null,
-						"cordoba" => str_replace(',', '', $cordobas_inputs[$i]),
-						"dolar" => str_replace(',', '', $dolar_inputs[$i]),
+						// numbers, never the typed text: '' in a DECIMAL column fails the whole sale on a strict-mode server
+						"cordoba" => round((float) str_replace(',', '', isset($cordobas_inputs[$i]) ? $cordobas_inputs[$i] : ''), 2),
+						"dolar" => round((float) str_replace(',', '', isset($dolar_inputs[$i]) ? $dolar_inputs[$i] : ''), 2),
 						"tax_rate" => $method === 'pos' ? 6.75 : null,
 						"change_cordoba_given" => $method === 'cash' ? $change_cordoba_given : null,
 						"change_dollar_given" => $method === 'cash' ? $change_dollar_given : null,

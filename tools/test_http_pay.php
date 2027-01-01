@@ -221,6 +221,42 @@ $ct = $CI->db->query('SELECT column_name, column_type FROM information_schema.co
 $narrow = array(); foreach( $ct as $c2 ){ if( $c2->column_type !== 'decimal(12,2)' ){ $narrow[] = $c2->column_name.' '.$c2->column_type; } }
 t_ok('all five sale_payments money columns are DECIMAL(12,2)', count($ct) === 5 && !$narrow, implode(', ', $narrow));
 
+// ---------- empty / missing amount fields: a currency not used must be stored as a number (strict-mode servers refuse '') ----------
+$CI->db->query('DELETE FROM sale_payments'); $CI->db->query('DELETE FROM sale_products'); $CI->db->query('DELETE FROM sales');
+$CI->db->query('DELETE FROM bank_account WHERE token_account LIKE "ZZ%"');
+$acc = array();
+foreach( array('cordobas', 'dolares') as $type ){
+	$token = 'ZZ'.mt_rand(100000, 999999);
+	$CI->db->insert('bank_account', array('token_account' => $token, 'name_account' => 'ZZTEST '.$type, 'type' => $type, 'buy_rate' => 36, 'sell_rate' => 37, 'active' => 1));
+	$acc[$type] = $token;
+}
+$sell = (float) $CI->db->get('dollar_exchange')->row()->sell_price;
+$usd = ceil(125 / $sell * 100) / 100;
+$cases = array( // label => (posted fields, expected payment rows)
+	'cash, cordobas only'            => array(array('cordobas_input' => array('125'), 'dolar_input' => array('')), 1),
+	'cash, dollars only'             => array(array('cordobas_input' => array(''), 'dolar_input' => array((string) $usd), 'change_cordoba_given' => (string) round($usd * $sell - 125, 2), 'change_dollar_given' => '0'), 1),
+	'POS'                            => array(array('payment_method' => array('pos'), 'cordobas_input' => array('125'), 'dolar_input' => array('')), 1),
+	'transfer to a cordoba account'  => array(array('payment_method' => array('transfer'), 'cordobas_input' => array('125'), 'dolar_input' => array(''), 'account_number' => array($acc['cordobas'])), 1),
+	'transfer to a dollar account'   => array(array('payment_method' => array('transfer'), 'cordobas_input' => array('125'), 'dolar_input' => array(''), 'account_number' => array($acc['dolares'])), 1),
+	'split cash + POS'               => array(array('payment_method' => array('cash', 'pos'), 'cordobas_input' => array('100', '25'), 'dolar_input' => array('', ''), 'account_number' => array('', '')), 2),
+	'coupon'                         => array(array('payment_method' => array('cupon'), 'cordobas_input' => array(''), 'cupon_code' => array('ZZC'.mt_rand(1000, 9999)), 'cupon_amount' => array('125'), 'cupon_discount_rate' => array('')), 1),
+	'dollar field not sent at all'   => array(array('dolar_input' => NULL), 1),
+);
+foreach( $cases as $label => $case ){
+	list($tab, $bill, $p) = new_bill(1);
+	$r = try_pay($S[0], $C, $bill, 125, $case[0]);
+	$sale = $CI->db->get_where('sales', array('id_bill' => $bill))->row();
+	$rows = $sale ? $CI->db->get_where('sale_payments', array('id_sale' => $sale->id_sale))->result() : array();
+	t_ok($label.': accepted, '.$case[1].' payment row(s)', $r['type'] === 'success' && count($rows) === $case[1], json_encode($r).' rows '.count($rows));
+	$log = $sale ? $CI->db->get_where('audit_log', array('action' => 'sale.checkout', 'id_sale' => $sale->id_sale))->row() : NULL;
+	$after = $log ? json_decode($log->after_json, TRUE) : array();
+	$text = array();
+	foreach( isset($after['payments']) ? $after['payments'] : array() as $pm ){ foreach( array('cordoba', 'dolar') as $k ){ if( is_string($pm[$k]) ){ $text[] = $k.'="'.$pm[$k].'"'; } } }
+	t_ok('...amounts reach the database as numbers, not typed text', !empty($after['payments']) && !$text, implode(' ', $text));
+	if( $sale && $sale->file ){ $made[] = $sale->file; }
+}
+$CI->db->query('DELETE FROM sale_payments'); $CI->db->query('DELETE FROM bank_account WHERE token_account LIKE "ZZ%"');
+
 // ---------- expired session mid-checkout ----------
 list($tab, $bill, $p) = new_bill(1);
 list($tkx) = form_tk($S[0], $bill, $C);
