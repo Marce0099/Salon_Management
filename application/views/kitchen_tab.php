@@ -423,18 +423,21 @@
 		var curP = MENU.filter(function(p){ return p.id === cur; })[0];
 		var cat = curP ? parseInt(curP.cat, 10) : -1;
 		if( isNaN(cat) ){ cat = -1; }
-		var qOld = max, qNew = max, q = '', busy = false;
+		var qty = max, q = '', busy = false;   // one number = how many of the new product come in; the same count leaves the old line, never more than it has
 
-		function stepper(key, label, val, hi){
-			return '<div class="sw-step"><span>' + label + '</span><button type="button" class="btn btn-default" data-st="' + key + '" data-d="-1">−</button>' +
-				'<b id="sw-' + key + '">' + val + '</b><button type="button" class="btn btn-default" data-st="' + key + '" data-d="1">+</button></div>';
+		function stepper(label, val){
+			return '<div class="sw-step"><span>' + label + '</span><button type="button" class="btn btn-default" data-st data-d="-1">−</button>' +
+				'<b id="sw-qty">' + val + '</b><button type="button" class="btn btn-default" data-st data-d="1">+</button></div>';
 		}
+
+		function summary(){ return 'Se quitan ' + Math.min(qty, max) + ' de ' + max + ', entran ' + qty; }
 
 		var html = '<p style="margin-bottom:8px;">Cambiar <strong>' + esc(name) + '</strong></p>' +
 			'<input type="text" id="sw-search" class="form-control" placeholder="Buscar producto..." autocomplete="off" style="margin-bottom:8px;">' +
 			'<div id="sw-cats" class="sw-cats"></div>' +
 			'<div id="sw-grid" class="menu-grid sw-grid"></div>' +
-			'<div class="sw-foot">' + (max > 1 ? stepper('old', 'Unidades a cambiar', qOld) : '') + stepper('new', 'Cantidad nueva', qNew) +
+			'<div class="sw-foot">' + stepper('Cantidad nueva', qty) +
+			' <small id="sw-sum" class="text-muted" style="display:block;margin-bottom:6px;">' + summary() + '</small>' +
 			' <a href="#" id="sw-notelink">＋ Nota</a><input type="text" id="sw-notes" class="form-control" maxlength="255" placeholder="Nota (opcional)" style="display:none;margin-top:6px;"></div>';
 
 		var dlg = bootbox.dialog({ title: 'Cambiar producto', message: html, className: 'swap-modal', buttons: { cancel: { label: 'Cancelar', className: 'btn-default' } } });
@@ -471,9 +474,9 @@
 			if( busy ){ return; }
 			var p = MENU.filter(function(x){ return x.id === pid; })[0];
 			if( !p || (p.stocked && p.available <= 0) ){ return; }
-			if( p.stocked && qNew > p.available ){ notify('error', 'Solo hay ' + p.available + ' de ' + p.name); return; }
+			if( p.stocked && qty > p.available ){ notify('error', 'Solo hay ' + p.available + ' de ' + p.name); return; }
 			busy = true; $('#sw-grid').css('opacity', .5);
-			$.post(BASE + 'replace_item', { tk: TK, id_order_item: id, quantity: max > 1 ? qOld : max, id_product: pid, new_quantity: qNew, notes: $('#sw-notes').val() }, function(r){
+			$.post(BASE + 'replace_item', { tk: TK, id_order_item: id, quantity: Math.min(qty, max), id_product: pid, new_quantity: qty, notes: $('#sw-notes').val() }, function(r){
 				if( r.type !== 'success' ){ busy = false; $('#sw-grid').css('opacity', 1); }
 				done(r);
 			}, 'json').fail(function(){ busy = false; $('#sw-grid').css('opacity', 1); notify('error', 'Respuesta inesperada del servidor'); });
@@ -486,14 +489,7 @@
 		});
 		dlg.on('click', '#sw-grid .menu-item', function(){ pick(parseInt($(this).attr('data-id'), 10)); });
 		dlg.on('click', '[data-st]', function(){
-			var d = parseInt($(this).attr('data-d'), 10);
-			if( $(this).attr('data-st') === 'old' ){
-				var o = Math.min(max, Math.max(1, qOld + d));
-				if( qNew === qOld ){ qNew = o; $('#sw-new').text(qNew); }
-				qOld = o; $('#sw-old').text(qOld);
-			} else {
-				qNew = Math.min(99, Math.max(1, qNew + d)); $('#sw-new').text(qNew);
-			}
+			qty = Math.min(99, Math.max(1, qty + parseInt($(this).attr('data-d'), 10))); $('#sw-qty').text(qty); $('#sw-sum').text(summary());
 		});
 		dlg.on('click', '#sw-notelink', function(e){ e.preventDefault(); $(this).hide(); $('#sw-notes').show().focus(); });
 
