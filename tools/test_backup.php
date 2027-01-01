@@ -150,6 +150,30 @@ try {
 	ok('a second run while one holds the lock is refused, nothing written or deleted', $rc !== 0 && strpos($o, 'already running') !== FALSE && $mine($d) === $n, $o);
 	flock($lock, LOCK_UN); fclose($lock);
 	ok('success lines are logged', preg_match('/ OK .+ \+ copy$/m', file_get_contents($log)) === 1);
+
+	// the database is not up (PC just booted): nothing may fail silently, and --wait sits it out
+	$free = function(){ $s = stream_socket_server('tcp://127.0.0.1:0'); $p = (int)substr(strrchr(stream_socket_get_name($s, FALSE), ':'), 1); fclose($s); return $p; };
+	$port = $free();
+	$down = array('DB_HOSTNAME' => '127.0.0.1', 'DB_PORT' => (string)$port);
+	$dw = "$tmp/w"; $wlog = "$tmp/w.log";
+	$go = function($extra, $env) use ($dw, $src, $wlog){ @unlink($wlog); return tool(array_merge(array('backup', "--dir=$dw", "--source=$src", "--log=$wlog"), $extra), $env); };
+	$logged = function($re) use ($wlog){ return preg_match($re, (string)@file_get_contents($wlog)) === 1; };
+	list($rc, $o) = $go(array(), $down);
+	ok('database down: exit 1 and a FAILED line in the log', $rc === 1 && $logged('/ FAILED: .*2002/') && strpos($o, 'Stack trace') === FALSE, $o);
+	$t = microtime(TRUE);
+	list($rc, $o) = $go(array('--wait=6'), $down);
+	ok('--wait gives up after the time, logging both the wait and the failure', $rc === 1 && microtime(TRUE) - $t >= 6 && $logged('/ WAITING up to 6 s/') && $logged('/ FAILED: the database did not answer/') && !folders($dw), $o);
+	$t = microtime(TRUE);
+	list($rc, $o) = $go(array('--wait=60'), array('DB_PASSWORD' => 'wrong-password'));
+	ok('a wrong password is not waited for, and is logged', $rc === 1 && microtime(TRUE) - $t < 20 && $logged('/ FAILED: .*1045/') && !$logged('/WAITING/'), $o);
+	foreach( array('--wait', '--wait=-1', '--wait=abc', '--wait=1.5', '--wait=86401', '--wait=999999') as $bad ){
+		list($rc) = $go(array($bad), array());
+		ok("bad option $bad refused and logged", $rc === 1 && $logged('/FAILED: --wait/') && !folders($dw));
+	}
+	$fwd = proc_open(array(PHP_BINARY, $root.'/tools/lib/tcp_forward.php', (string)$port, app_env('DB_PORT', '3306'), '8'), array(), $fp);
+	list($rc, $o) = $go(array('--wait=60'), $down);
+	ok('database that comes up late: the backup waits, then succeeds and verifies', $rc === 0 && count(folders($dw)) === 1 && $logged('/WAITING/') && $logged('/ OK /') && !$logged('/FAILED/'), $o);
+	proc_terminate($fwd); proc_close($fwd);
 }
 finally {
 	@unlink($mark);
