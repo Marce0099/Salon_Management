@@ -1,14 +1,16 @@
 <h4 class="section-title">Formulario de devoluciones</h4>
 
 <form action="<?php echo base_url('returns/register'); ?>" method="post" class="form-horizontal" autocomplete="off" id="form">
+	<input type="hidden" name="tk" value="<?php echo isset($tk) ? $tk : ''; ?>">
 	<div class="row">
 		<div class="col-md-4">
 			<div class="form-group">
-				<label for="id_provider">Proveedor <span class="text-danger">*</span></label>
-				<select name="id_provider" id="id_provider" class="form-control" required="true">
-					<option value="">--- Seleccione proveedor ---</option>
+				<label for="id_provider">Proveedor (filtro de facturas)</label>
+				<select name="id_provider" id="id_provider" class="form-control">
+					<option value="">Todos los proveedores</option>
+					<option value="none">Sin proveedor</option>
 					<?php foreach( $providers as $p ) : ?>
-					<option value="<?php echo $p->id_provider; ?>"><?php echo $p->provider; ?></option>
+					<option value="<?php echo $p->id_provider; ?>"><?php echo htmlspecialchars($p->provider); ?></option>
 					<?php endforeach; ?>
 				</select>
 			</div>
@@ -28,22 +30,23 @@
 			</div>
 		</div>
 	</div>
-	<table class="table table-bordered" id="invoice-table" style="table-layout: fixed;">
+	<div class="table-responsive">
+		<table class="table table-bordered" id="invoice-table" style="table-layout: fixed; min-width:600px;">
 		<thead>
 			<tr>
 				<th width="4%"></th>
-				<th width="18%">Código de barra</th>
-				<th width="48%">Descripción</th>
-				<th width="15%">Cantidad en stock</th>
-				<th width="15%">Cantidad a devolver</th>
+				<th width="16%">Código de barra</th>
+				<th width="34%">Descripción / presentación comprada</th>
+				<th width="12%">Stock (u)</th>
+				<th width="34%">Devolver</th>
 			</tr>
 		</thead>
 		<tbody id="products-list">
 		</tbody>
-	</table>
+	</table></div>
 	<div class="form-group">
-		<a href="javascript:;" class="btn btn-primary" id="add-entry"><i class="fa fa-plus"></i> Agregar producto</a>
-		<button class="btn btn-success" id="btn-submit" type="submit">Registrar devolución</button>
+		<a href="javascript:;" class="btn btn-primary" id="add-entry" style="margin-bottom:8px;"><i class="fa fa-plus"></i> Agregar producto</a>
+		<button class="btn btn-success" id="btn-submit" type="submit" style="margin-bottom:8px;">Registrar devolución</button>
 	</div>
 </form>
 
@@ -56,21 +59,32 @@
 		</td>
 		<td>
 			<input type="text" class="p-barcode" readonly style="cursor:pointer;" data-parsley-excluded="true">
-			<input type="hidden" class="p-id-products" name="id_products[]" required="true">
+			<input type="hidden" class="p-id-lines" name="id_lines[]" required="true">
 		</td>
 		<td>
-			<span class="p-name"></span>
+			<span class="p-name"></span><br>
+			<small class="p-pres text-muted"></small>
 		</td>
 		<td class="text-center">
 			<span class="p-stock"></span>
 		</td>
 		<td>
-			<input type="text" name="quantities_returns[]" class="p-q-return text-center" required="true" data-parsley-type="integer" data-parsley-min="1" data-parsley-max="">
+			<div class="ret-qty-row">
+				<input type="text" name="quantities_returns[]" class="p-q-return form-control text-center" required="true" data-parsley-type="integer" data-parsley-min="1" data-parsley-max="">
+				<select name="modes[]" class="p-mode form-control"></select>
+			</div>
+			<small class="p-hint text-muted"></small>
 		</td>
 	</tr>
 </table>
 
 <style>
+	#invoice-table > thead > tr > th, #invoice-table > tbody > tr > td { white-space: normal; word-wrap: break-word; }
+	.ret-qty-row { display: flex; gap: 6px; align-items: center; }
+	/* admin.css makes every #invoice-table input absolutely positioned and full-cell: undo it for this pair */
+	#invoice-table tbody td .ret-qty-row input.p-q-return { position: static; flex: 0 0 80px; width: 80px; height: 34px; border: 1px solid #ccc; }
+	#invoice-table tbody td .ret-qty-row select.p-mode { flex: 1 1 auto; min-width: 0; width: auto; height: 34px; }
+	#invoice-table tbody td { height: 70px; vertical-align: middle; }
 	#inv-picker-results tr.picker-selected td,
 	#prod-picker-results tr.picker-selected td { background-color: #337ab7 !important; color: #fff; }
 </style>
@@ -93,7 +107,7 @@
 				<div style="max-height:300px;overflow-y:auto;">
 					<table class="table table-bordered table-hover table-condensed">
 						<thead>
-							<tr><th>No. Factura</th><th>Fecha</th></tr>
+							<tr><th>No. Factura</th><th>Proveedor</th><th>Fecha</th></tr>
 						</thead>
 						<tbody id="inv-picker-results"></tbody>
 					</table>
@@ -113,7 +127,7 @@
 		<div class="modal-content">
 			<div class="modal-header">
 				<button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
-				<h4 class="modal-title">Seleccionar Producto/Servicio</h4>
+				<h4 class="modal-title">Seleccionar Producto/Platillo</h4>
 			</div>
 			<div class="modal-body">
 				<div class="row" style="margin-bottom:10px;">
@@ -125,7 +139,7 @@
 				<div style="max-height:350px;overflow-y:auto;">
 					<table class="table table-bordered table-hover table-condensed">
 						<thead>
-							<tr><th>Código</th><th>Nombre</th><th>Stock</th></tr>
+							<tr><th>Código</th><th>Nombre</th><th>Comprado como</th><th>Pendiente de devolver</th><th>Stock (u)</th></tr>
 						</thead>
 						<tbody id="prod-picker-results"></tbody>
 					</table>
@@ -153,10 +167,6 @@
 
 	$('#id_provider').on('change', function(){
 
-		if( $(this).val() ){
-			$(this).find('option[value=""]').prop('disabled', true);
-		}
-
 		$('#invoice_no_display').val('');
 		$('#id_invoice').val('');
 		$('#products-list').empty();
@@ -170,17 +180,7 @@
 
 		var id_provider = $('#id_provider').val();
 
-		if( !id_provider ){
-			new PNotify({
-				title: 'Notificación',
-				text: 'Debe seleccionar un proveedor primero',
-				type: 'warning', styling: 'bootstrap3', delay: 3000
-			});
-			$(this).blur();
-			return;
-		}
-
-		_invSelected      = null;
+		_invSelected     = null;
 		_invPickerSuccess = false;
 		$('#inv-picker-ok').prop('disabled', true);
 		$('#inv-picker-search').val('');
@@ -206,7 +206,7 @@
 
 	function invPickerLoad( id_provider ){
 
-		$('#inv-picker-results').html('<tr><td colspan="2" class="text-center text-muted">Cargando...</td></tr>');
+		$('#inv-picker-results').html('<tr><td colspan="3" class="text-center text-muted">Cargando...</td></tr>');
 
 		$.ajax({
 			url: '<?php echo base_url('returns/getInvoicesByProvider'); ?>',
@@ -217,7 +217,7 @@
 				invPickerRender($('#inv-picker-search').val());
 			},
 			error: function(){
-				$('#inv-picker-results').html('<tr><td colspan="2" class="text-center text-danger">Error al cargar facturas</td></tr>');
+				$('#inv-picker-results').html('<tr><td colspan="3" class="text-center text-danger">Error al cargar facturas</td></tr>');
 			}
 		});
 	}
@@ -231,19 +231,23 @@
 		var list = _allInvoices;
 		if( search ){
 			var s = search.toLowerCase();
-			list = $.grep(list, function(inv){ return inv.invoice_no.toLowerCase().indexOf(s) >= 0; });
+			list = $.grep(list, function(inv){
+				return String(inv.invoice_no || '').toLowerCase().indexOf(s) >= 0
+				    || String(inv.provider || '').toLowerCase().indexOf(s) >= 0;
+			});
 		}
 
 		if( list.length ){
 			$.each(list, function(_, inv){
 				$('<tr>').data('invoice', inv)
 					.append($('<td>').text(inv.invoice_no))
-					.append($('<td>').text(inv.date_time.split(' ')[0]))
+					.append($('<td>').text(inv.provider || '—'))
+					.append($('<td>').text(String(inv.date_time || '').split(' ')[0]))
 					.appendTo($tbody);
 			});
 		}
 		else{
-			$('<tr><td colspan="2" class="text-center text-muted">Sin resultados</td></tr>').appendTo($tbody);
+			$('<tr><td colspan="3" class="text-center text-muted">Sin resultados</td></tr>').appendTo($tbody);
 		}
 	}
 
@@ -304,7 +308,7 @@
 		if( !id_invoice ){
 			new PNotify({
 				title: 'Notificación',
-				text: 'Debe seleccionar un proveedor y una factura antes de agregar productos',
+				text: 'Debe seleccionar una factura antes de agregar productos',
 				type: 'warning', styling: 'bootstrap3', delay: 3500
 			});
 			$(this).blur();
@@ -347,7 +351,7 @@
 				prodPickerRender($('#prod-picker-search').val());
 			},
 			error: function(){
-				$('<tr><td colspan="3" class="text-center text-danger">Error al cargar productos</td></tr>')
+				$('<tr><td colspan="5" class="text-center text-danger">Error al cargar productos</td></tr>')
 					.appendTo($('#prod-picker-results').empty());
 			}
 		});
@@ -373,12 +377,14 @@
 				$('<tr>').data('product', p)
 					.append($('<td>').text(p.barcode || ''))
 					.append($('<td>').text(p.name))
+					.append($('<td>').text(presLabel(p)))
+					.append($('<td>').text(pendLabel(p)))
 					.append($('<td>').text(p.stock))
 					.appendTo($tbody);
 			});
 		}
 		else{
-			$('<tr><td colspan="3" class="text-center text-muted">Sin resultados</td></tr>').appendTo($tbody);
+			$('<tr><td colspan="5" class="text-center text-muted">Sin resultados</td></tr>').appendTo($tbody);
 		}
 	}
 
@@ -402,9 +408,18 @@
 
 		var p = _prodPickerSelected;
 
+		if( p.pending < 1 ){
+			new PNotify({
+				title: 'Notificación',
+				text: 'Esa línea de la factura ya fue devuelta por completo',
+				type: 'warning', styling: 'bootstrap3', delay: 2500
+			});
+			return;
+		}
+
 		var alreadyIn = false;
-		$('#products-list .p-id-products').each(function(){
-			if( $(this).val() == p.id_product && $(this).closest('tr')[0] !== _prodPickerRow[0] ){
+		$('#products-list .p-id-lines').each(function(){
+			if( $(this).val() == p.id_invoice_product && $(this).closest('tr')[0] !== _prodPickerRow[0] ){
 				alreadyIn = true;
 				return false;
 			}
@@ -413,19 +428,81 @@
 		if( alreadyIn ){
 			new PNotify({
 				title: 'Notificación',
-				text: 'El producto ya está incluido en el listado',
+				text: 'Esa línea de la factura ya está incluida en el listado',
 				type: 'warning', styling: 'bootstrap3', delay: 2500
 			});
 			return;
 		}
 
+		_prodPickerRow.data('line', p);
 		_prodPickerRow.find('.p-barcode').val((p.barcode ?? '' ));
-		_prodPickerRow.find('.p-id-products').val(p.id_product);
-		_prodPickerRow.find('.p-name').html(p.name);
-		_prodPickerRow.find('.p-stock').html(p.stock);
-		_prodPickerRow.find('.p-q-return').attr('data-parsley-max', p.stock);
+		_prodPickerRow.find('.p-id-lines').val(p.id_invoice_product);
+		_prodPickerRow.find('.p-name').text(p.name);
+		_prodPickerRow.find('.p-pres').text('Comprado como: ' + presLabel(p) + ' · pendiente: ' + pendLabel(p));
+		_prodPickerRow.find('.p-stock').text(p.stock);
+
+		// selector: units + every presentation of the product that still fits in this line's pending units
+		var $mode = _prodPickerRow.find('.p-mode').empty();
+		$('<option value="unit">Unidades</option>').data('per', 1).appendTo($mode);
+		var boughtAs = null;
+		$.each(p.packs || [], function(_, k){
+			if( p.pending >= k.units ){
+				var $o = $('<option>').val(k.id).text(k.name + ' (' + k.units + ' u)').data('per', k.units).appendTo($mode);
+				if( p.pack_units && k.units == p.pack_units && p.pack_name == k.name ){ boughtAs = k.id; }
+			}
+		});
+		// default: the presentation it was bought in, otherwise units
+		$mode.val(boughtAs !== null ? boughtAs : 'unit');
+		_prodPickerRow.find('.p-q-return').val(1);
+		updateRow(_prodPickerRow);
 		_prodPickerSuccess = true;
 		$('#product-picker-modal').modal('hide');
+	});
+
+	// ── Presentation helpers ──────────────────────────────────────────────────
+
+	function presLabel( p ){
+		if( p.pack_units && p.pack_qty ){
+			return p.pack_qty + ' × ' + (p.pack_name || 'Caja') + ' (' + p.pack_units + ' u) = ' + p.quantity + ' u';
+		}
+		return p.quantity + ' u sueltas';
+	}
+
+	function pendLabel( p ){
+		var t = p.pending + ' u';
+		if( p.pack_units >= 2 && p.pending >= p.pack_units ){
+			var boxes = Math.floor(p.pending / p.pack_units), rest = p.pending - boxes * p.pack_units;
+			t += ' (' + boxes + ' ' + (p.pack_name || 'Caja') + (rest ? ' + ' + rest + ' u' : '') + ')';
+		}
+		return t;
+	}
+
+	// max, units equivalence and stock warning for one row
+	function updateRow( $row ){
+
+		var p = $row.data('line');
+		if( !p ) return;
+
+		var pack  = $row.find('.p-mode').val() !== 'unit';
+		var per   = $row.find('.p-mode option:selected').data('per') || 1;
+		var packName = pack ? $row.find('.p-mode option:selected').text().replace(/ \(\d+ u\)$/, '') : '';
+		var max   = Math.floor(p.pending / per);
+		var qty   = parseInt($row.find('.p-q-return').val(), 10) || 0;
+		var units = qty * per;
+		var hint  = '= ' + units + ' u · máx. ' + max + (pack ? ' ' + packName : ' u');
+
+		$row.find('.p-q-return').attr('data-parsley-max', max);
+
+		var left = p.pending - units;
+		if( qty > 0 && left >= 0 ){ hint += ' · quedan ' + left + ' u de esta línea'; }
+
+		var warn = units > parseInt(p.stock, 10);
+		$row.find('.p-hint').toggleClass('text-danger', warn).toggleClass('text-muted', !warn)
+			.text(hint + (warn ? ' · stock insuficiente: ya se vendieron unidades' : ''));
+	}
+
+	$(document).on('change input', '.p-mode, .p-q-return', function(){
+		updateRow($(this).closest('tr'));
 	});
 
 	// ── Delete row ────────────────────────────────────────────────────────────
@@ -433,6 +510,16 @@
 	$(document).on('click', '.delete-item', function(){
 		$(this).parents('tr').remove();
 	});
+
+	// ── Preselected invoice (returns/register?invoice={id}) ───────────────────
+
+	<?php if( !empty($prefill) ) : ?>
+	$(function(){
+		$('#id_provider').val(<?php echo $prefill->id_provider === NULL ? "'none'" : (int)$prefill->id_provider; ?>);
+		$('#invoice_no_display').val(<?php echo json_encode((string)$prefill->invoice_no); ?>);
+		$('#id_invoice').val(<?php echo (int)$prefill->id_invoice; ?>);
+	});
+	<?php endif; ?>
 
 	// ── Date picker ───────────────────────────────────────────────────────────
 
@@ -480,7 +567,7 @@
 			}
 
 			var ok = true;
-			$('#form .p-id-products').each(function(index, element){
+			$('#form .p-id-lines').each(function(index, element){
 				if( $(element).val() == '' ){
 					new PNotify({
 						title: 'Notificación',

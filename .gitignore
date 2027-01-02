@@ -43,3 +43,7 @@ dashboard_/
 favicon.ico
 /img/
 xampp/
+
+tools/fake_printer_out/
+agent/agent.json
+agent/agent.log*

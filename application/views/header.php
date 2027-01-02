@@ -36,6 +36,8 @@
     <!-- Custom Theme Style -->
     <link href="<?php echo base_url('assets/gentelella/build/css/custom.css'); ?>" rel="stylesheet">
     <link href="<?php echo base_url('assets/css/admin.css'); ?>" rel="stylesheet">
+    <link href="<?php echo base_url('assets/css/mobile.css'); ?>" rel="stylesheet">
+    <link href="<?php echo base_url('assets/css/floor.css'); ?>" rel="stylesheet">
     <style>
         #low-stock-bell i{
             font-size: 18px;
@@ -56,13 +58,16 @@
             z-index: 2;
         }
     </style>
-    <?php if($_SERVER["PATH_INFO"] == "/panel" || $_SERVER["PATH_INFO"] == "/sales_report") { ?>
+    <?php $hdr_path = isset($_SERVER["PATH_INFO"]) ? rtrim($_SERVER["PATH_INFO"], "/") : ""; ?>
+    <?php if(in_array($hdr_path, array("/panel", "/sales_report", "/reports"), true)) { ?>
     <link href="<?php echo base_url('assets/css/chart.css'); ?>" rel="stylesheet">
     <?php } ?>
     <!-- jQuery -->
     <script src="<?php echo base_url("assets/gentelella/vendors/jquery/dist/jquery.min.js"); ?>"></script>
     
     <script src="<?php echo base_url("assets/js/numeraljs.min.js"); ?>"></script>
+    <script>window.FX = { rate: <?php echo (float) fx_rate(); ?>, buy: <?php echo (float) fx_rate(); ?>, showUsd: <?php echo show_usd() ? 'true' : 'false'; ?> };</script>
+    <script src="<?php echo base_url("assets/js/money.js"); ?>"></script>
     <script src="<?php echo base_url("assets/js/bootbox.min.js"); ?>"></script>
 
     <!-- validation -->
@@ -89,35 +94,58 @@
               <div class="menu_section">
                 <ul class="nav side-menu">
                   <li><a href="<?php echo base_url('panel'); ?>"><i class="fa fa-dashboard"></i> Panel</a></li>
+                  <?php if(!$this->controller->is_admin()){ ?>
+                  <li><a href="<?php echo base_url('my_tips'); ?>"><i class="fa fa-heart"></i> Mis propinas</a></li>
+                  <?php } ?>
+                  <li><a><i class="fa fa-th-large"></i> Mesas <span class="fa fa-chevron-down"></span></a>
+                    <ul class="nav child_menu">
+                      <li><a href="<?php echo base_url('floor'); ?>">Plano de mesas</a></li>
+                      <li><a href="<?php echo base_url('reservations'); ?>">Reservas</a></li>
+                      <?php if($this->controller->is_admin()){ ?>
+                      <li><a href="<?php echo base_url('floor/editor'); ?>">Editar plano</a></li>
+                      <?php } ?>
+                    </ul>
+                  </li>
+                  <?php if($this->controller->is_admin()){ ?>
                   <li><a><i class="fa fa-dollar"></i> Ventas <span class="fa fa-chevron-down"></span></a>
                     <ul class="nav child_menu">
                       <li><a href="<?php echo base_url('sales/historial'); ?>">Historial</a></li>
                       <li><a href="<?php echo base_url('sales/register'); ?>">Registrar</a></li>
-
-                      <?php if($this->controller->is_admin()){ ?>
                       <li><a href="<?php echo base_url('sale_goals'); ?>">Meta Mensual</a></li>
                       <li><a href="<?php echo base_url('sales_report'); ?>">Reporte Detallado</a></li>
-                      <?php } ?>
                       <!--<li><a href="<?php //echo base_url('sales/returns'); ?>">Devoluciones</a></li>-->
                     </ul>
                   </li>
+                  <?php } ?>
                   <li><a><i class="fa fa-list"></i> Inventario <span class="fa fa-chevron-down"></span></a>
                     <ul class="nav child_menu">
-                      <li><a href="<?php echo base_url('products'); ?>">Productos</a></li>
-                      <?php if($this->controller->is_admin()){ ?>
+                      <li><a href="<?php echo base_url('products'); ?>">Productos (con inventario)</a></li>
+                      <li><a href="<?php echo base_url('services'); ?>">Platillos</a></li>
+                      <?php if($this->controller->is_super()){ ?>
                       <li><a href="<?php echo base_url('products/register'); ?>">Registrar producto</a></li>
+                      <li><a href="<?php echo base_url('products/register?is_service=1'); ?>">Registrar platillo</a></li>
                       <?php } ?>
+                      <?php if($this->controller->is_admin()){ ?>
+                      <li><a href="<?php echo base_url('ingredients'); ?>">Ingredientes</a></li>
+                      <li><a href="<?php echo base_url('ingredients/purchase'); ?>">Compra de ingredientes</a></li>
+                      <li><a href="<?php echo base_url('ingredients/count'); ?>">Conteo de ingredientes</a></li>
+                      <li><a href="<?php echo base_url('ingredients/usage'); ?>">Consumo de ingredientes</a></li>
+                      <li><a href="<?php echo base_url('modifiers'); ?>">Modificadores</a></li>
+                      <li><a href="<?php echo base_url('shift_inventory'); ?>">Inventario de turno</a></li>
+                      <?php if($this->controller->is_super()){ ?>
+                      <li><a href="<?php echo base_url('storages'); ?>">Almacenes</a></li>
+                      <?php } ?>
+                      <?php } ?>
+                      <?php if($this->controller->is_admin()){ ?>
                       <li><a href="<?php echo base_url('products/internalUse'); ?>">Uso interno</a></li>
                       <li><a href="<?php echo base_url('products/internal_use_list'); ?>">Historial de uso interno</a></li>
+                      <?php } ?>
                     </ul>
                   </li>
-                  <li><a><i class="fa fa-cut"></i> Servicios <span class="fa fa-chevron-down"></span></a>
+                  <?php if($this->controller->is_admin()){ // waiters (trabajador) only see sales/cash/products ?>
+                  <li><a><i class="fa fa-cutlery"></i> Categorías de menú <span class="fa fa-chevron-down"></span></a>
                     <ul class="nav child_menu">
-                      <li><a href="<?php echo base_url('services'); ?>">Lista</a></li>
-                      <?php if($this->controller->is_admin()){ ?>
-                      <li><a href="<?php echo base_url('products/register?is_service=1'); ?>">Crear Servicio</a></li>
-                      <?php } ?>
-                      <li><a href="<?php echo base_url('service_categories'); ?>">Categorias</a></li>
+                      <li><a href="<?php echo base_url('service_categories'); ?>">Lista</a></li>
                     </ul>
                   </li>
                   <li><a><i class="fa fa-truck"></i> Proveedores <span class="fa fa-chevron-down"></span></a>
@@ -125,27 +153,35 @@
                       <li><a href="<?php echo base_url('providers'); ?>">Listado</a></li>
                       <li><a href="<?php echo base_url('providers/register'); ?>">Registrar</a></li>
                       <li><a href="<?php echo base_url('invoices'); ?>">Facturas</a></li>
-                      <li><a href="<?php echo base_url('invoices/register'); ?>">Registrar factura</a></li>
+                      <li><a href="<?php echo base_url('invoices/quick'); ?>">Registrar compra</a></li>
+                      <li><a href="<?php echo base_url('cost_history'); ?>">Historial de costos</a></li>
                       <!--<li><a href="<?php //echo base_url('orders'); ?>">Pedidos</a></li>-->
                       <li><a href="<?php echo base_url('returns'); ?>">Devoluciones</a></li>
                     </ul>
                   </li>
+                  <?php } ?>
+                  <?php if($this->controller->is_admin()){ ?>
                   <li><a><i class="fa fa-money"></i> Caja <span class="fa fa-chevron-down"></span></a>
                     <ul class="nav child_menu">
-                      <li><a href="<?php echo base_url('cash/state'); ?>">Estado</a></li>
+                      <?php if($this->controller->is_super()){ ?><li><a href="<?php echo base_url('cash/state'); ?>">Estado</a></li><?php } ?>
                       <li><a href="<?php echo base_url('cash/open'); ?>">Abrir caja</a></li>
                       <li><a href="<?php echo base_url('cash/close'); ?>">Cerrar caja</a></li>
                       <li><a href="<?php echo base_url('cash/register_outcome'); ?>">Registrar egreso</a></li>
-                      <li><a href="<?php echo base_url('cash/historial'); ?>">Historial</a></li>
+                      <?php if($this->controller->is_super()){ ?><li><a href="<?php echo base_url('cash/historial'); ?>">Historial</a></li><?php } ?>
                     </ul>
                   </li>
-                  <li><a><i class="fa fa-users"></i> Vendedores <span class="fa fa-chevron-down"></span></a>
+                  <?php } ?>
+                  <?php if($this->controller->is_admin()){ ?>
+                  <li><a href="<?php echo base_url('reports'); ?>"><i class="fa fa-bar-chart"></i> Reportes</a></li>
+                  <li><a href="<?php echo base_url('audit'); ?>"><i class="fa fa-history"></i> Auditoría</a></li>
+                  <li><a><i class="fa fa-users"></i> Meseros <span class="fa fa-chevron-down"></span></a>
                     <ul class="nav child_menu">
                       <li><a href="<?php echo base_url('employees'); ?>">Listado</a></li>
                       <li><a href="<?php echo base_url('employees/register'); ?>">Agregar</a></li>
-                      <li><a href="<?php echo base_url('employees/commissions'); ?>">Comisiones</a></li>
                     </ul>
                   </li>
+                  <?php } ?>
+                  <?php if($this->controller->is_admin()){ ?>
                   <li><a><i class="fa fa-users"></i> Clientes <span class="fa fa-chevron-down"></span></a>
                     <ul class="nav child_menu">
                       <li><a href="<?php echo base_url('clients'); ?>">Listado</a></li>
@@ -156,17 +192,17 @@
                     <ul class="nav child_menu">
                       <li><a href="<?php echo base_url('dollar_exchange'); ?>">Tipo de cambio</a></li>
                       <li><a href="<?php echo base_url('bank_account'); ?>">Cuentas Bancarias</a></li>
-                      <?php if($this->controller->is_admin()){ ?>
                       <li><a href="<?php echo base_url('settings'); ?>">Configuración general</a></li>
-                      <?php } ?>
+                      <li><a href="<?php echo base_url('printers'); ?>">Impresoras</a></li>
+                      <li><a href="<?php echo base_url('printers/queue'); ?>">Cola de impresión</a></li>
                       <?php if($this->controller->is_super()){ ?>
                       <li><a href="<?php echo base_url('admins/list'); ?>">Administradores</a></li>
-                      <li><a href="<?php echo base_url('loyalty_points'); ?>">Programa de puntos</a></li>
                       <?php } ?>
                     </ul>
                   </li>
+                  <?php } ?>
+                  <li><a href="<?php echo base_url('login/out'); ?>"><i class="fa fa-sign-out"></i> Salir</a></li>
                   <!--<li><a href="<?php //echo base_url('dollar_exchange'); ?>"><i class="fa fa-cog"></i> Tipo de cambio</a></li>-->
-                  <li><a href="<?php echo base_url('appointments'); ?>"><i class="fa fa-calendar"></i> Reservas</a></li>
                 </ul>
               </div>
 
@@ -209,18 +245,56 @@
         </div>
         <!-- /top navigation -->
 
+        <?php $bn_path = isset($_SERVER['PATH_INFO']) ? $_SERVER['PATH_INFO'] : ''; ?>
+        <!-- bottom navigation (phones/tablets only, see assets/css/mobile.css) -->
+        <nav class="bottom-nav hidden-print">
+          <a href="<?php echo base_url('floor'); ?>" class="<?php echo strpos($bn_path, '/floor') === 0 ? 'active' : ''; ?>"><i class="fa fa-th-large"></i>Mesas</a>
+          <?php if($this->controller->is_admin()){ ?>
+          <a href="<?php echo base_url('sales/register'); ?>" class="<?php echo strpos($bn_path, '/sales/register') === 0 ? 'active' : ''; ?>"><i class="fa fa-plus-circle"></i>Cobrar</a>
+          <?php } ?>
+          <?php if($this->controller->is_admin()){ ?>
+          <a href="<?php echo base_url('sales/historial'); ?>" class="<?php echo strpos($bn_path, '/sales/historial') === 0 ? 'active' : ''; ?>"><i class="fa fa-list"></i>Ventas</a>
+          <?php } ?>
+          <?php if($this->controller->is_admin()){ ?>
+          <a href="<?php echo base_url($this->controller->is_super() ? 'cash/state' : 'cash/open'); ?>" class="<?php echo strpos($bn_path, '/cash') === 0 ? 'active' : ''; ?>"><i class="fa fa-money"></i>Caja</a>
+          <?php } ?>
+          <a href="<?php echo base_url('reservations'); ?>" class="<?php echo strpos($bn_path, '/reservations') === 0 ? 'active' : ''; ?>"><i class="fa fa-calendar"></i>Reservas</a>
+          <?php if(!$this->controller->is_admin()){ ?>
+          <a href="<?php echo base_url('my_tips'); ?>" class="<?php echo strpos($bn_path, '/my_tips') === 0 ? 'active' : ''; ?>"><i class="fa fa-heart"></i>Propinas</a>
+          <?php } ?>
+          <a href="javascript:;" class="js-drawer-toggle"><i class="fa fa-bars"></i>Menú</a>
+        </nav>
+        <div class="drawer-overlay js-drawer-toggle"></div>
+        <script>
+          // phones/tablets: slide-in drawer instead of Gentelella's icon-only rail (capture phase beats its handler)
+          (function(){
+            function isSmall(){ return window.matchMedia('(max-width: 991px)').matches; }
+            document.addEventListener('click', function(e){
+              var t = e.target.closest ? e.target.closest('#menu_toggle, .js-drawer-toggle') : null;
+              if( t && (isSmall() || t.classList.contains('js-drawer-toggle')) ){
+                e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+                document.body.classList.toggle('drawer-open');
+                return;
+              }
+              if( isSmall() && document.body.classList.contains('drawer-open') && e.target.closest && e.target.closest('.child_menu a[href]') ){
+                document.body.classList.remove('drawer-open');
+              }
+            }, true);
+          })();
+        </script>
+
         <div class="modal fade" id="low-stock-modal" tabindex="-1" role="dialog">
           <div class="modal-dialog modal-lg" role="document">
             <div class="modal-content">
               <div class="modal-header">
                 <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
-                <h4 class="modal-title">Productos con stock bajo</h4>
+                <h4 class="modal-title">Stock bajo (productos e ingredientes)</h4>
               </div>
               <div class="modal-body">
                 <div style="max-height:400px;overflow-y:auto;">
                   <table class="table table-bordered table-hover table-condensed">
                     <thead>
-                      <tr><th>Producto</th><th>Stock actual</th><th>Umbral</th></tr>
+                      <tr><th>Producto / ingrediente</th><th>Stock actual</th><th>Umbral</th></tr>
                     </thead>
                     <tbody id="low-stock-results"></tbody>
                   </table>

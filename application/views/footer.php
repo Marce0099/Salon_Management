@@ -19,11 +19,11 @@
     <script src="<?php echo base_url("assets/gentelella/vendors/Chart.js/dist/Chart.min.js"); ?>"></script>
 
     <!-- PanelChart.js -->
-    <?php if($_SERVER["PATH_INFO"] === "/panel"){ ?>
+    <?php if((isset($_SERVER["PATH_INFO"]) ? rtrim($_SERVER["PATH_INFO"], "/") : "") === "/panel"){ ?>
       <script src="<?php echo base_url("assets/js/PanelChart.js"); ?>"></script>
     <?php } ?>
     <!-- SalesReport.js -->
-    <?php if($_SERVER["PATH_INFO"] === "/sales_report"){ ?>
+    <?php if((isset($_SERVER["PATH_INFO"]) ? rtrim($_SERVER["PATH_INFO"], "/") : "") === "/sales_report"){ ?>
       <script src="<?php echo base_url("assets/js/SalesReport.js"); ?>"></script>
     <?php } ?>
     <!-- gauge.js -->
@@ -72,6 +72,11 @@
 
         var baseUrl = '<?php echo base_url(); ?>';
 
+        // the login ended (idle limit, logout elsewhere, account disabled): go to the login screen
+        $(document).ajaxError(function(event, xhr){
+            if( xhr.status === 401 ){ window.location.href = baseUrl + 'login'; }
+        });
+
         function refreshLowStockBadge(){
 
             $.getJSON(baseUrl + 'products/lowStockCount', function(data){
@@ -103,9 +108,19 @@
                             $('<td>').text(p.stock_alert_threshold)
                         ).appendTo($tbody);
                     });
-                }else{
+                }
 
-                    $tbody.append('<tr><td colspan="3">No hay productos con stock bajo</td></tr>');
+                $.each(data.ingredients || [], function(i, g){
+                    $('<tr>').append(
+                        $('<td>').text(g.name + ' ').append($('<span class="label label-info">').text('Ingrediente')),
+                        $('<td>').text(parseFloat(g.stock) + ' ' + g.unit),
+                        $('<td>').text(parseFloat(g.alert_threshold) + ' ' + g.unit)
+                    ).appendTo($tbody);
+                });
+
+                if( !$tbody.children().length ){
+
+                    $tbody.append('<tr><td colspan="3">No hay productos ni ingredientes con stock bajo</td></tr>');
                 }
             });
         }

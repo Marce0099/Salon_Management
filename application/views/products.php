@@ -1,5 +1,12 @@
 <h3 class="section-title">Inventario de productos</h3>
 
+<?php if( $this->controller->is_admin() ) $this->load->view('partials/bulk_import', array(
+	'import_url'   => base_url('products/import'),
+	'template_url' => base_url('products/template'),
+	'tk'           => $tk,
+	'entity_label' => 'productos',
+)); ?>
+
 <div class="panel panel-default">
 	<div class="panel-heading">Búsqueda
 	</div>
@@ -62,13 +69,14 @@
 	<?php endif; ?>
 <?php else : ?>
 
+<?php $see_cost = $this->controller->is_super(); ?>
 <table class="table table-hover table-striped jambo_table table-bordered">
 	<thead>
 		<tr>
-			<th colspan="7">
+			<th colspan="<?php echo 5 + ($see_cost ? 2 : 0); ?>">
 				Productos: <?php echo $no_limit_count; ?> | 
-				Total costo: $<?php echo number_format($total_inventory->total_cost,2); ?> |
-				Total venta: $<?php echo number_format($total_inventory->total_sell,2); ?> 
+				<?php if( $see_cost ) : ?>Total costo: <?php echo fmt_money_pair($total_inventory->total_cost); ?> |<?php endif; ?>
+				Total venta: <?php echo fmt_money_pair($total_inventory->total_sell); ?> 
 			</th>
 		</tr>
 		<tr>
@@ -96,19 +104,19 @@
 					<span class="white-color fa fa-sort-<?php echo $order['mode']; ?>"></span>
 				</a>Stock
 			</th>
-			<th>
+			<?php if( $see_cost ) : ?><th>
 				<?php $order = Easysearch::getFieldOrder('order_price_cost'); ?>
 				<a href="<?php echo $order['link']; ?>">									
 					<span class="white-color fa fa-sort-<?php echo $order['mode']; ?>"></span>
 				</a>P. costo
-			</th>
+			</th><?php endif; ?>
 			<th>
 				<?php $order = Easysearch::getFieldOrder('order_price_sell'); ?>
 				<a href="<?php echo $order['link']; ?>">									
 					<span class="white-color fa fa-sort-<?php echo $order['mode']; ?>"></span>
 				</a>P. venta
 			</th>
-			<th>Acciones</th>
+			<?php if( $this->controller->is_super() ) : ?><th>Acciones</th><?php endif; ?>
 		</tr>
 	</thead>
 	<tbody>
@@ -120,10 +128,15 @@
 			<?php echo $p->provider; ?>
 			</td>
 			<td class="text-center">
+			<?php if( $p->bundle_of !== NULL ) : ?>
+			<span class="label label-info" title="Paquete de venta: no tiene stock propio">Paquete</span> <small><?php echo (int) $p->bundle_units; ?> x <?php echo htmlspecialchars((string) $p->bundle_base_name); ?></small>
+			<?php else : ?>
 			<?php echo $p->stock; ?>
+			<?php endif; ?>
 			</td>
-			<td class="text-center"><?php echo number_format($p->price_cost,2); ?></td>
-			<td class="text-center"><?php echo number_format($p->price_sell,2); ?></td>
+			<?php if( $see_cost ) : ?><td class="text-center"><?php echo fmt_cor_unit($p->price_cost_cor); ?></td><?php endif; ?>
+			<td class="text-center"><?php echo fmt_cor_pair($p->price_sell_cor); ?></td>
+			<?php if( $this->controller->is_super() ) : ?>
 			<td class="text-center">
 				<div class="btn-group">
 					<a href="#" data-toggle="dropdown" class="dropdown-toggle"><i class="fa fa-cog"></i></a>
@@ -138,6 +151,7 @@
 					</ul>
 				</div>
 			</td>
+			<?php endif; ?>
 		</tr>
 		<?php endforeach; ?>
 	</tbody>

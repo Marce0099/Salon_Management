@@ -91,6 +91,7 @@
     async function showSalesGraph(){
         const graph = "showSalesGraph";
         const canvas = document.querySelector(`#${graph} canvas`);
+        if( !canvas ) return; // admin-only graph, not rendered for workers
 
         const res = await fetchGraph(graph);
         chart[graph]['source'] = res;
@@ -101,7 +102,7 @@
         const dato = {
             labels: trailing.map(row => `${getMonthNameFromNumber(row['Mes'])} ${row['Año']}`),
             datasets: [{
-                label: 'Ventas',
+                label: 'Ventas (C$)',
                 data: trailing.map(row => row['Ventas']),
                 borderColor: system.colorPalette[0],
                 backgroundColor: system.colorPalette[0] + '33',
@@ -160,6 +161,7 @@
     async function showGoalsGraph(){
         const graph = "showGoalsGraph";
         const canvas = document.querySelector(`#${graph} canvas`);
+        if( !canvas ) return; // admin-only graph, not rendered for workers
 
         const dato = {
             labels: [],
@@ -232,6 +234,7 @@
     async function showPaymentMethodGraph(){
         const graph = "showPaymentMethodGraph";
         const canvas = document.querySelector(`#${graph} canvas`);
+        if( !canvas ) return; // admin-only graph, not rendered for workers
 
         const methodMeta = {
             cash:     { label: 'Efectivo',       color: system.colorPalette[0] },
@@ -309,6 +312,7 @@
     async function showSalesByEmployeeGraph(){
         const graph = "showSalesByEmployeeGraph";
         const canvas = document.querySelector(`#${graph} canvas`);
+        if( !canvas ) return; // admin-only graph, not rendered for workers
 
         const res = await fetchGraph(graph);
         chart[graph]['source'] = res;
@@ -316,7 +320,7 @@
         const dato = {
             labels: res.map(row => row.name),
             datasets: [{
-                label: 'Ventas',
+                label: 'Ventas (C$)',
                 data: res.map(row => row['Ventas']),
                 backgroundColor: system.colorPalette[0]
             }]
@@ -341,6 +345,7 @@
     async function showNewClientsGraph(){
         const graph = "showNewClientsGraph";
         const canvas = document.querySelector(`#${graph} canvas`);
+        if( !canvas ) return; // admin-only graph, not rendered for workers
 
         const res = await fetchGraph(graph);
         chart[graph]['source'] = res;

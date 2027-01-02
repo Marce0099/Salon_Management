@@ -26,17 +26,18 @@ class Settings extends Admin_Controller{
 			exit;
 		}
 
-		$this->content_data['vip_discount_rate'] = $this->settings_mdl->get('vip_discount_rate', 15);
-		$this->content_data['birthday_discount_rate'] = $this->settings_mdl->get('birthday_discount_rate', 50);
-		$this->content_data['birthday_discount_ceiling_min'] = $this->settings_mdl->get('birthday_discount_ceiling_min', 0);
-		$this->content_data['birthday_discount_ceiling_max'] = $this->settings_mdl->get('birthday_discount_ceiling_max', 999999999);
 		$this->content_data['company_name'] = $this->settings_mdl->get('company_name', 'Conceptos');
-		$this->content_data['receipt_ruc'] = $this->settings_mdl->get('receipt_ruc', '2811201760006N');
-		$this->content_data['receipt_address'] = $this->settings_mdl->get('receipt_address', "Costado sur funeraria monte\nlos olivos 2 1/2c al este,\nManagua-Nicaragua.");
-		$this->content_data['receipt_phone'] = $this->settings_mdl->get('receipt_phone', '8885-1430');
-		$this->content_data['receipt_tagline'] = $this->settings_mdl->get('receipt_tagline', 'Siente la Diferencia');
-		$this->content_data['receipt_footer_notice'] = $this->settings_mdl->get('receipt_footer_notice', 'No se aceptan devoluciones');
-		$this->content_data['receipt_footer_thanks'] = $this->settings_mdl->get('receipt_footer_thanks', "Gracias por preferirnos!!\nLe esperamos pronto.");
+		$this->content_data['receipt_ruc'] = $this->settings_mdl->get('receipt_ruc', 'RUC del restaurante');
+		$this->content_data['receipt_address'] = $this->settings_mdl->get('receipt_address', "Dirección del restaurante");
+		$this->content_data['receipt_phone'] = $this->settings_mdl->get('receipt_phone', '0000-0000');
+		$this->content_data['receipt_tagline'] = $this->settings_mdl->get('receipt_tagline', 'Buen provecho');
+		$this->content_data['receipt_footer_notice'] = $this->settings_mdl->get('receipt_footer_notice', 'Propina no incluida salvo indicación');
+		$this->content_data['receipt_footer_thanks'] = $this->settings_mdl->get('receipt_footer_thanks', "Gracias por su visita!\nLo esperamos pronto.");
+
+		$this->content_data['tip_enabled'] = $this->settings_mdl->get('tip_enabled', '1');
+		$this->content_data['tip_rate'] = $this->settings_mdl->get('tip_rate', '10');
+		$this->content_data['tax_rate_iva'] = $this->settings_mdl->get('tax_rate_iva', '0');
+		$this->content_data['receipt_copy'] = $this->settings_mdl->get('receipt_copy', '1');
 
 		$logo_groups = $this->logo_groups;
 		foreach( $logo_groups as $key => &$group ){
@@ -65,10 +66,6 @@ class Settings extends Admin_Controller{
 			return;
 		}
 
-		$this->form_validation->set_rules('vip_discount_rate','','required|numeric');
-		$this->form_validation->set_rules('birthday_discount_rate','','required|numeric');
-		$this->form_validation->set_rules('birthday_discount_ceiling_min','','required|numeric');
-		$this->form_validation->set_rules('birthday_discount_ceiling_max','','required|numeric');
 		$this->form_validation->set_rules('company_name','','required|trim|max_length[255]');
 		$this->form_validation->set_rules('receipt_ruc','','required|trim|max_length[255]');
 		$this->form_validation->set_rules('receipt_address','','required|trim|max_length[255]');
@@ -76,6 +73,10 @@ class Settings extends Admin_Controller{
 		$this->form_validation->set_rules('receipt_tagline','','required|trim|max_length[255]');
 		$this->form_validation->set_rules('receipt_footer_notice','','required|trim|max_length[255]');
 		$this->form_validation->set_rules('receipt_footer_thanks','','required|trim|max_length[255]');
+		$this->form_validation->set_rules('tip_enabled','','required|in_list[0,1]');
+		$this->form_validation->set_rules('tip_rate','','required|numeric|greater_than_equal_to[0]|less_than_equal_to[100]');
+		$this->form_validation->set_rules('tax_rate_iva','','required|numeric|greater_than_equal_to[0]|less_than_equal_to[100]');
+		$this->form_validation->set_rules('receipt_copy','','required|in_list[0,1]');
 
 		if( !$this->form_validation->run() ){
 
@@ -84,31 +85,7 @@ class Settings extends Admin_Controller{
 			return;
 		}
 
-		$rate = $this->input->post('vip_discount_rate');
-		$birthday_rate = $this->input->post('birthday_discount_rate');
-
-		if( $rate < 0 || $rate > 100 || $birthday_rate < 0 || $birthday_rate > 100 ){
-
-			$response = array( 'type' => 'error', 'message' => 'El descuento debe estar entre 0 y 100' );
-			echo json_encode($response);
-			return;
-		}
-
-		$ceiling_min = $this->input->post('birthday_discount_ceiling_min');
-		$ceiling_max = $this->input->post('birthday_discount_ceiling_max');
-
-		if( $ceiling_min < 0 || $ceiling_max < 0 || $ceiling_min > $ceiling_max ){
-
-			$response = array( 'type' => 'error', 'message' => 'El monto mínimo no puede ser mayor al máximo y ambos deben ser positivos' );
-			echo json_encode($response);
-			return;
-		}
-
 		try {
-			$this->settings_mdl->save('vip_discount_rate', $rate);
-			$this->settings_mdl->save('birthday_discount_rate', $birthday_rate);
-			$this->settings_mdl->save('birthday_discount_ceiling_min', $ceiling_min);
-			$this->settings_mdl->save('birthday_discount_ceiling_max', $ceiling_max);
 			$this->settings_mdl->save('company_name', $this->input->post('company_name'));
 			$this->settings_mdl->save('receipt_ruc', $this->input->post('receipt_ruc'));
 			$this->settings_mdl->save('receipt_address', $this->input->post('receipt_address'));
@@ -116,6 +93,10 @@ class Settings extends Admin_Controller{
 			$this->settings_mdl->save('receipt_tagline', $this->input->post('receipt_tagline'));
 			$this->settings_mdl->save('receipt_footer_notice', $this->input->post('receipt_footer_notice'));
 			$this->settings_mdl->save('receipt_footer_thanks', $this->input->post('receipt_footer_thanks'));
+			$this->settings_mdl->save('tip_enabled', $this->input->post('tip_enabled'));
+			$this->settings_mdl->save('tip_rate', $this->input->post('tip_rate'));
+			$this->settings_mdl->save('tax_rate_iva', $this->input->post('tax_rate_iva'));
+			$this->settings_mdl->save('receipt_copy', $this->input->post('receipt_copy'));
 		} catch (\Throwable $th) {
 			$response = array( 'type' => 'error', 'message' => 'Ha ocurrido un error actualizando la configuración' );
 			echo json_encode($response);
@@ -231,6 +212,11 @@ class Settings extends Admin_Controller{
 
 		if( !$img ){
 			return false;
+		}
+
+		if( $ext === 'png' ){
+			imagealphablending($img, false);
+			imagesavealpha($img, true);
 		}
 
 		if( $width > $this->max_logo_dimension || $height > $this->max_logo_dimension ){

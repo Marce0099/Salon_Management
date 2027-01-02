@@ -5,6 +5,12 @@ class Dollar_exchange extends Admin_Controller{
 	public function __construct(){
 
 		parent::__construct();
+
+		// admin-only (the menu hides it from waiters; the server must refuse too): configuration of the exchange rate
+		if( !$this->is_admin() ){
+			echo "No se encontro resultado para esta pagina";
+			exit;
+		}
 		$this->load->model('dollar_exchange_mdl');
 	}
 

@@ -2,34 +2,6 @@
 
 <form id="form" action="" method="post" class="form-horizontal form-label-left" data-parsley-validate autocomplete="off" onsubmit="return false;">
 	<div class="form-group">
-		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="vip_discount_rate">Descuento cliente VIP (%):
-        </label>
-		<div class="col-md-6 col-sm-6 col-xs-12">
-            <input type="text" data-parsley-type="number" name="vip_discount_rate" id="vip_discount_rate" required="required" class="form-control col-md-7 col-xs-12" value="<?php echo $vip_discount_rate; ?>">
-        </div>
-	</div>
-	<div class="form-group">
-		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="birthday_discount_rate">Descuento cumpleaños cliente (%):
-        </label>
-		<div class="col-md-6 col-sm-6 col-xs-12">
-            <input type="text" data-parsley-type="number" name="birthday_discount_rate" id="birthday_discount_rate" required="required" class="form-control col-md-7 col-xs-12" value="<?php echo $birthday_discount_rate; ?>">
-        </div>
-	</div>
-	<div class="form-group">
-		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="birthday_discount_ceiling_min">Monto mínimo de servicios para aplicar descuento de cumpleaños (C$):
-        </label>
-		<div class="col-md-6 col-sm-6 col-xs-12">
-            <input type="text" data-parsley-type="number" name="birthday_discount_ceiling_min" id="birthday_discount_ceiling_min" required="required" class="form-control col-md-7 col-xs-12" value="<?php echo $birthday_discount_ceiling_min; ?>">
-        </div>
-	</div>
-	<div class="form-group">
-		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="birthday_discount_ceiling_max">Monto máximo de servicios con descuento de cumpleaños (C$):
-        </label>
-		<div class="col-md-6 col-sm-6 col-xs-12">
-            <input type="text" data-parsley-type="number" name="birthday_discount_ceiling_max" id="birthday_discount_ceiling_max" required="required" class="form-control col-md-7 col-xs-12" value="<?php echo $birthday_discount_ceiling_max; ?>">
-        </div>
-	</div>
-	<div class="form-group">
 		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="company_name">Nombre de la empresa:
         </label>
 		<div class="col-md-6 col-sm-6 col-xs-12">
@@ -76,6 +48,46 @@
         </label>
 		<div class="col-md-6 col-sm-6 col-xs-12">
             <textarea name="receipt_footer_thanks" id="receipt_footer_thanks" required="required" maxlength="255" rows="2" class="form-control col-md-7 col-xs-12"><?php echo htmlspecialchars($receipt_footer_thanks); ?></textarea>
+        </div>
+	</div>
+	<div class="form-group">
+		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="tip_enabled">Propina sugerida:
+        </label>
+		<div class="col-md-6 col-sm-6 col-xs-12">
+            <select name="tip_enabled" id="tip_enabled" class="form-control col-md-7 col-xs-12">
+            	<option value="1" <?php echo $tip_enabled == '1' ? 'selected' : ''; ?>>Activada</option>
+            	<option value="0" <?php echo $tip_enabled == '1' ? '' : 'selected'; ?>>Desactivada</option>
+            </select>
+        </div>
+	</div>
+	<div class="form-group">
+		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="tip_rate">Porcentaje de propina (%):
+        </label>
+		<div class="col-md-6 col-sm-6 col-xs-12">
+            <input type="number" step="0.01" min="0" max="100" name="tip_rate" id="tip_rate" required="required" class="form-control col-md-7 col-xs-12" value="<?php echo htmlspecialchars($tip_rate); ?>">
+        </div>
+	</div>
+	<div class="form-group">
+		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="tax_rate_iva">IVA (%):
+        </label>
+		<div class="col-md-6 col-sm-6 col-xs-12">
+            <input type="number" step="0.01" min="0" max="100" name="tax_rate_iva" id="tax_rate_iva" required="required" class="form-control col-md-7 col-xs-12" value="<?php echo htmlspecialchars($tax_rate_iva); ?>">
+        </div>
+	</div>
+	<div class="form-group">
+		<label class="control-label col-md-3 col-sm-3 col-xs-12" for="receipt_copy">Copia del recibo:
+        </label>
+		<div class="col-md-6 col-sm-6 col-xs-12">
+            <select name="receipt_copy" id="receipt_copy" class="form-control col-md-7 col-xs-12">
+                <option value="1" <?php echo $receipt_copy === '1' ? 'selected' : ''; ?>>Imprimir recibo y una copia</option>
+                <option value="0" <?php echo $receipt_copy === '1' ? '' : 'selected'; ?>>Imprimir solo el recibo</option>
+            </select>
+        </div>
+	</div>
+	<div class="form-group">
+		<label class="control-label col-md-3 col-sm-3 col-xs-12">Impresoras:</label>
+		<div class="col-md-6 col-sm-6 col-xs-12">
+            <p class="form-control-static">Cocina y recibos se configuran en <a href="<?php echo base_url('printers'); ?>">Impresoras</a> (IP o nombre de Windows, prueba de impresión y cola de reintentos).</p>
         </div>
 	</div>
 	<div class="form-group">

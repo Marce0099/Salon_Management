@@ -14,29 +14,18 @@ class Sales_mdl extends CI_Model{
 		return $this->db->insert_id();
 	}
 
-	public function saveSaleProduct( $data ){
+	/** $deduct_stock = FALSE for bill checkout: the order already took the stock when it was sent to the kitchen. */
+	public function saveSaleProduct( $data, $deduct_stock = TRUE ){
 
 		$product = $this->db->get_where( 'products', array( 'id_product' => $data['id_product'] ) )->row();
 
 		$this->db->insert( 'sale_products', $data );
 
-		if( !$product->is_service ){
+		if( $deduct_stock && !$product->is_service ){
 
 			$sql = 'update products set stock = stock - '.$data['quantity'].' where id_product = '.$data['id_product'];
 			$this->db->query($sql);
 
-			$sale_balance = $data['quantity'] * $data['price'];
-			$actual_balance = $product->stock * $product->price_sell;
-
-			if( $product->stock - $data['quantity'] > 0 ){
-				
-				$new_price = ( $actual_balance - $sale_balance ) / ( $product->stock - $data['quantity'] );
-				$new_price = str_replace(",", ".", $new_price);
-				
-				$sql = 'update products set price_sell = "'.$new_price.'" where id_product = '.$data['id_product'];
-
-				$this->db->query($sql);
-			}
 		}
 	}
 
@@ -48,16 +37,11 @@ class Sales_mdl extends CI_Model{
 		return $this->db->query($sql)->result();
 	}
 
-	public function getByAppointment( $id_appointment ){
-
-		return $this->db->get_where( 'sales', array( 'id_appointment' => $id_appointment ) )->row();
-	}
-
 	public function getSale($id_sale){
 
 		/*$sql = 'select S.*,E.* from sales S left outer join employees E on
 		S.id_employee = E.id_employee where S.id_sale = '.$id_sale;*/
-		$sql = 'select S.id_sale, S.id_employee, S.date_time, S.file, CONCAT(C.name_client, \' \', C.surname_client) as client ,S.dollar_ex_buy, S.dollar_ex_sell,E.name from sales S left outer join employees E on S.id_employee = E.id_employee left outer join clients C on C.id_client = S.client where S.id_sale = '.$id_sale;
+		$sql = 'select S.id_sale, S.id_employee, S.date_time, S.file, CONCAT(C.name_client, \' \', C.surname_client) as client ,S.dollar_ex_buy, S.dollar_ex_sell, S.tip, S.iva, S.id_bill, B.label as bill_label, D.label as table_label,E.name from sales S left outer join employees E on S.id_employee = E.id_employee left outer join clients C on C.id_client = S.client left outer join bills B on B.id_bill = S.id_bill left outer join tabs T on T.id_tab = B.id_tab left outer join dining_tables D on D.id_table = T.id_table where S.id_sale = '.(int) $id_sale;
 
 		return $this->db->query($sql)->row();
 	}

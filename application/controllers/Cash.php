@@ -5,7 +5,26 @@ class Cash extends Admin_Controller{
 	public function __construct(){
 
 		parent::__construct();
+
+		// the till is admin-only: waiters cannot open, close, see or register anything here
+		if( !$this->is_admin() ){
+			echo "No se encontro resultado para esta pagina";
+			exit;
+		}
+
 		$this->load->model('cash_mdl');
+
+		// history, details and state expose expected amounts: super admin only
+		$m = $this->router->fetch_method();
+		if( in_array($m, array('index','historial','details','state')) && !$this->is_super() ){
+			redirect($this->home_url());
+			exit;
+		}
+	}
+
+	// landing page after cash actions: history/state are super-only, others go to the dashboard
+	private function home_url(){
+		return $this->is_super() ? 'cash/historial' : 'panel';
 	}
 
 	public function index(){
@@ -36,7 +55,7 @@ class Cash extends Admin_Controller{
 
 		foreach( $view_data['historial'] as $h ){
 
-			$h->outcomes = $this->db->query('select sum(quantity) as outcomes from outcomes where date(date_time) = date("'.$h->open_date_time.'")')->row('outcomes');
+			$h->outcomes = $this->cash_mdl->windowOutcomesTotal($h);
 		}
 
 		$this->content_data = array_merge($view_data,$data);
@@ -51,11 +70,11 @@ class Cash extends Admin_Controller{
 		
 		if( !$cash ){
 
-			$message = '<p>No hay caja abierta para el dia actual</p>';
+			$message = '<p>No hay caja abierta</p>';
 
 			$sess_data['status'] = array( 'message' => $message, 'class' => 'warning' );
 			$this->session->set_userdata('view_data',$sess_data);
-			redirect('cash/historial');
+			redirect('cash/open');
 			exit();
 		}
 
@@ -74,12 +93,12 @@ class Cash extends Admin_Controller{
 
 	public function open(){
 
-		if( $this->cash_mdl->getDayCash() ){
+		if( $opened = $this->cash_mdl->getOpenedCash() ){
 
-			$sess_data['status'] = array( 'message' => 'Ya existe una caja registrada para el dia actual', 'class' => 'warning' );
+			$sess_data['status'] = array( 'message' => 'Hay una caja abierta desde '.date('d/m/Y H:i', strtotime($opened->open_date_time)).'. Debe cerrarla antes de abrir otra', 'class' => 'warning' );
 
 			$this->session->set_userdata('view_data',$sess_data);
-			redirect('cash/historial');
+			redirect($this->home_url());
 			exit();
 		}
 
@@ -116,9 +135,6 @@ class Cash extends Admin_Controller{
 					exit;
 				}
 
-				$query = "SELECT * FROM `clients` WHERE active=1 AND DAY(birth_client) = DAY(CURRENT_TIMESTAMP) AND MONTH(birth_client) = MONTH(CURRENT_TIMESTAMP);";
-
-				$data['birth'] = $this->db->query($query)->result();
 				$data['company_name'] = $this->header_data['company_name'];
 
 				try {
@@ -134,7 +150,7 @@ class Cash extends Admin_Controller{
 				$sess_data['status'] = array( 'message' => 'La caja ha sido abierta con C$'.number_format($data['open_quantity']).' y $'.number_format($data['open_quantity_dollar']), 'class' => 'success' );
 
 				$this->session->set_userdata('view_data',$sess_data);
-				redirect('cash/state');
+				redirect($this->is_super() ? 'cash/state' : 'panel');
 			}
 			else{
 
@@ -156,10 +172,10 @@ class Cash extends Admin_Controller{
 
 		if( !$this->cash_mdl->getOpenedCash() ){
 
-			$sess_data['status'] = array( 'message' => 'No hay caja abierta para el dia actual', 'class' => 'warning' );
+			$sess_data['status'] = array( 'message' => 'No hay caja abierta', 'class' => 'warning' );
 
 			$this->session->set_userdata('view_data',$sess_data);
-			redirect('cash/historial');
+			redirect($this->home_url());
 			exit();
 		}
 
@@ -186,7 +202,7 @@ class Cash extends Admin_Controller{
 				$sess_data['status'] = array( 'message' => 'Registro de egreso registrado', 'class' => 'success' );
 
 				$this->session->set_userdata('view_data',$sess_data);
-				redirect('cash/state');
+				redirect($this->is_super() ? 'cash/state' : 'panel');
 			}
 			else{
 
@@ -208,10 +224,27 @@ class Cash extends Admin_Controller{
 
 		if( !$this->cash_mdl->getOpenedCash() ){
 
-			$sess_data['status'] = array( 'message' => 'No hay caja abierta para el dia actual', 'class' => 'warning' );
+			$sess_data['status'] = array( 'message' => 'No hay caja abierta', 'class' => 'warning' );
 
 			$this->session->set_userdata('view_data',$sess_data);
-			redirect('cash/historial');
+			redirect($this->home_url());
+			exit();
+		}
+
+		$this->load->model('floor_mdl');
+		$open_tabs = $this->floor_mdl->openTabTables();
+
+		if( $open_tabs ){
+
+			$labels = array();
+			foreach($open_tabs as $t){ $labels[] = $t['label'] ? $t['label'] : '#'.$t['id_tab']; }
+			$msg = 'No se puede cerrar caja: hay mesas abiertas ('.implode(', ', $labels).'). Libere o cobre las mesas primero.';
+
+			$this->audit->denied('cash.close', 'cash', NULL, array('summary' => 'Cierre de caja rechazado: mesas abiertas', 'after' => array('open_tabs' => $labels)));
+
+			$sess_data['status'] = array( 'message' => $msg, 'class' => 'error' );
+			$this->session->set_userdata('view_data',$sess_data);
+			redirect('floor');
 			exit();
 		}
 
@@ -275,7 +308,7 @@ class Cash extends Admin_Controller{
 				$sess_data['status'] = array( 'message' => 'La caja ha sido cerrada', 'class' => 'success' );
 
 				$this->session->set_userdata('view_data',$sess_data);
-				redirect('cash/historial');
+				redirect($this->home_url());
 			}
 			else{
 
@@ -309,7 +342,7 @@ class Cash extends Admin_Controller{
 			$sess_data['status'] = array( 'message' => 'El registro de caja seleccionado no existe', 'class' => 'error' );
 
 			$this->session->set_userdata('view_data',$sess_data);
-			redirect('cash/historial');
+			redirect($this->home_url());
 			exit();
 		}
 

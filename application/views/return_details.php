@@ -19,16 +19,24 @@
 		<?php $total = 0; foreach( $return->details as $d ) : ?>
 		<tr>
 			<td><?php echo $d->barcode . ' : ' . $d->name; ?></td>
-			<td><?php echo $d->quantity; ?></td>
-			<td>$<?php echo number_format($d->price_cost,2); ?></td>
-			<td>$<?php echo number_format( $d->quantity * $d->price_cost, 2 ); ?></td>
-			<?php $total += $d->quantity * $d->price_cost; ?>
+			<td><?php
+				echo (int)$d->quantity . ' u';
+				if( !empty($d->pack_qty) ){
+					echo ' <small class="text-muted">(' . (int)$d->pack_qty . ' ' . htmlspecialchars($d->pack_name) . ' × ' . (int)$d->pack_units . ' u)</small>';
+				}
+				elseif( !empty($d->pack_units) ){
+					echo ' <small class="text-muted">(sacadas de ' . htmlspecialchars($d->pack_name) . ' de ' . (int)$d->pack_units . ' u)</small>';
+				}
+			?></td>
+			<td><?php echo fmt_cor_unit($d->price_cost_cor); ?></td>
+			<td><?php echo fmt_cor_pair(round($d->quantity * $d->price_cost_cor, 2)); ?></td>
+			<?php $total_cor = (isset($total_cor) ? $total_cor : 0) + $d->quantity * $d->price_cost_cor; ?>
 		</tr>
 		<?php endforeach; ?>
 	</tbody>
 	<tfoot>
 		<tr>
-			<td colspan="4" class="text-right"><strong>Total costo: $<?php echo number_format($total,2); ?></strong></td>
+			<td colspan="4" class="text-right"><strong>Total costo: <?php echo fmt_cor_pair(isset($total_cor) ? round($total_cor, 2) : NULL); ?></strong></td>
 		</tr>
 	</tfoot>
 </table>

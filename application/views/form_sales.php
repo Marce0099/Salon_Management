@@ -1,8 +1,12 @@
+<?php if( !empty($bill_error) ) : ?>
+<div class="alert alert-warning"><?php echo htmlspecialchars($bill_error); ?>
+	<a href="<?php echo base_url('floor'); ?>" class="btn btn-default btn-sm" style="margin-left:10px;">Volver al plano</a></div>
+<?php return; endif; ?>
 <h4 class="section-title">Formulario de ventas</h4>
 
 <form action="<?php echo base_url('sales/register'); ?>" method="post" class="form-horizontal form-label-left" autocomplete="off" spellcheck="false" id="form" onsubmit="return false;">
 	<input type="hidden" name="tk" value="<?php echo $tk; ?>">
-	<input type="hidden" name="id_appointment" id="id_appointment" value="">
+	<input type="hidden" name="id_bill" id="id_bill" value="">
 	<table class="table table-hover table-bordered" id="products-sale">
 		<thead>
 			<tr>
@@ -11,12 +15,11 @@
 						title="Al marcar esta casilla se desactivan los descuentos automáticos (VIP, cumpleaños, categoría) y podrá escribir el descuento manualmente en cada producto o servicio. No se podrá usar cupón mientras esté activa.">
 				</th>
 				<th width="30%">Producto</th>
-				<th>Precio</th>
+				<th>Precio (C$)</th>
 				<th>Cantidad</th>
 				<th>Descuento</th>
 				<th>Atendido por</th>
 				<th>Valor C$</th>
-				<th>Valor $</th>
 			</tr>
 		</thead>
 		<tbody id="sales-list">	
@@ -27,13 +30,24 @@
 				<td>
 					C$<span class="blue-2" id="total-cordobas"></span>
 				</td>
-				<td>
-					$<span class="blue-2" id="total-dollar"></span>
-				</td>
 			</tr>
 		</tfoot>
 	</table>
-	<div class="form-group">
+<table class="table bill-extra" style="display:none; max-width:520px; margin-left:auto;" id="bill-extras-table">
+	<tr>
+		<td class="text-right"><label for="tip_amount" style="margin:0;">Propina (C$):</label></td>
+		<td colspan="2"><input type="number" step="0.01" min="0" name="tip_amount" id="tip_amount" class="form-control"></td>
+	</tr>
+	<tr>
+		<td class="text-right">IVA:</td>
+		<td>C$&nbsp;<span id="iva-cordobas">0.00</span></td>
+	</tr>
+	<tr>
+		<td class="text-right"><strong>Total a cobrar:</strong></td>
+		<td><strong>C$&nbsp;<span id="grand-cordobas">0.00</span></strong></td>
+	</tr>
+</table>
+	<div class="form-group" id="barcode-group">
 		<label class="control-label col-md-2 col-sm-3 col-xs-12" for="barcode">Código del producto: 
         </label>
 		<div class="col-md-6 col-sm-6 col-xs-12">
@@ -41,7 +55,7 @@
         </div>
 	</div>
 	<div class="form-group">
-		<label class="control-label col-md-2 col-sm-3 col-xs-12" for="">Cedula cliente:</label>
+		<label class="control-label col-md-2 col-sm-3 col-xs-12" for="">Cédula cliente (opcional):</label>
 		<div class="col-md-6 col-sm-6 col-xs-12">
             <input type="text"  id="cedula_cliente" class="form-control col-md-7 col-xs-12">
 			<input type="hidden" name="id_client" id="id_client">
@@ -62,7 +76,7 @@
 		<input type="hidden" name="claim_loyalty_tier" id="claim_loyalty_tier" value="0">
 	</div>
 	<div class="form-group">
-		<label class="control-label col-md-2 col-sm-3 col-xs-12" for="">Vendedor:</label>
+		<label class="control-label col-md-2 col-sm-3 col-xs-12" for="">Mesero:</label>
 		<div class="col-md-6 col-sm-6 col-xs-12">
             <select name="id_employee" id="id_employee" class="form-control">
             	<option value="">---</option>
@@ -83,7 +97,7 @@
 	</div>
 	<div class="form-group" style="margin-bottom: 10px;">
 		<div class="col-md-offset-2 col-sm-offset-3 col-md-6 col-sm-6">
-			<button type="button" class="btn btn-warning" id="add_payment" style="white-space: nowrap;">Agregar mas forma de pago</button>
+			<button type="button" class="btn btn-warning" id="add_payment" style="white-space: nowrap;">Agregar otra forma de pago</button>
 		</div>
 	</div>
 	<div class="form-group" style="margin-bottom: 10px;">
@@ -93,7 +107,7 @@
 			<span id="payment-overpayment-badge" class="label label-info" style="font-size: 100%; white-space: nowrap; display: none;"></span>
 		</div>
 	</div>
-	<div class="form-group" style="margin-bottom: 10px;">
+	<div class="form-group" style="margin-bottom: 10px; display:none;"><!-- salon-era credits row, inert after restaurant conversion; rebuilt in Stage 7 -->
 		<div class="col-md-offset-2 col-sm-offset-3 col-md-6 col-sm-6" style="display: flex; align-items: center; flex-wrap: wrap; gap:10px;">
 			<small class="text-muted" style="width:100%;">Descuentos y créditos aplicados:</small>
 			<span id="deposit-applied-badge" class="label label-success" style="font-size: 100%; white-space: nowrap; display: none;"></span>
@@ -270,9 +284,6 @@
 		<td>
 			<span class="subtotal-cordobas"></span>
 		</td>
-		<td>
-			<span class="subtotal-dollar"></span>
-		</td>
 		<input class="form-ids" type="hidden" name="id_products[]" value="">
 		<input class="p-commission_rate" type="hidden" name="commission_rate[]" value="">
 	</tr>
@@ -368,7 +379,7 @@
 
 			<div class="modal-header">
 				<button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
-				<h4 class="modal-title">Seleccionar Producto/Servicio</h4>
+				<h4 class="modal-title">Seleccionar Producto/Platillo</h4>
 			</div>
 
 			<div class="modal-body">
@@ -389,7 +400,7 @@
 							<input type="radio" name="prod-picker-type" value="products"> Productos
 						</label>
 						<label style="font-weight:normal;">
-							<input type="radio" name="prod-picker-type" value="services"> Servicios
+							<input type="radio" name="prod-picker-type" value="services"> Platillos
 						</label>
 					</div>
 				</div>
@@ -519,7 +530,7 @@
 		coupon_allowed : true,
 		discount_neutralized_by_coupon : false,
 		_couponNeutralizeNotified : false,
-		deposit_credit_cordobas : 0,
+		extra_cordobas : 0, // bill checkout: tip + IVA in córdobas, added to the invoice total
 		loyalty_discount_cordobas : 0,
 		// flat birthday-ceiling write-off currently in effect (0 if not applicable or neutralized by a
 		// coupon) plus the rate it was computed at, purely for the "Descuento cumpleaños aplicado" badge —
@@ -569,7 +580,7 @@
 		return Math.max(PAYMENT_TOLERANCE_BASE_CORDOBA, Math.min(raw, PAYMENT_TOLERANCE_MAX_CORDOBA));
 	}
 
-	var appointmentPrefill = <?php echo json_encode($prefill); ?>;
+	var billPrefill = <?php echo json_encode($prefill); ?>;
 
 	// VIP/birthday client discounts (application/settings, admin-configurable via /settings) — auto-fill
 	// service line discounts alongside the existing category-default auto-fill (whichever is higher wins)
@@ -651,8 +662,8 @@
 						$('<tr>').data('product', p)
 							.append($('<td>').text(p.barcode || ''))
 							.append($('<td>').text(p.name))
-							.append($('<td>').text(p.price_sell))
-							.append($('<td>').text(p.is_service == 1 ? 'Servicio' : 'Producto'))
+							.append($('<td>').text(FX.pair(p.price_sell_cor)))
+							.append($('<td>').text(p.is_service == 1 ? 'Platillo' : 'Producto'))
 							.appendTo($tbody);
 					});
 				}
@@ -708,7 +719,7 @@
 		}
 
 		row.find('.p-name').html( p.barcode ? (p.barcode+' : '+p.name) : p.name );
-		row.find('.p-price').val(p.price_sell);
+		row.find('.p-price').val(p.price_sell_cor);
 		row.find('.form-ids').val(p.id_product);
 		row.find('.p-commission_rate').val(p.commisssion_rate);
 
@@ -755,7 +766,7 @@
 			var row = $(this);
 			var price = numeral( row.find('.p-price').val() ).value();
 			var qt = numeral( row.find('.p-quantity').val() ).value();
-			var undiscounted = price * qt * dollarSellRate;
+			var undiscounted = price * qt; // price is C$
 			undiscountedTotals.push(undiscounted);
 			servicesTotalUndiscounted += undiscounted;
 		});
@@ -817,6 +828,8 @@
 		$('#loyalty-block').hide();
 		$('#loyalty-claim-options').empty();
 		$('#loyalty-balance-display').text('');
+
+		return; // loyalty program removed (restaurant conversion)
 
 		if( !id_client ) return;
 
@@ -1084,7 +1097,41 @@
 	// (Pass 2 below): those candidates are then weighed as a whole against any coupon payment currently
 	// entered — whichever is worth more in córdobas wins, the other is neutralized (mirrors
 	// resolve_coupon_vs_line_discounts()).
+	// Bill checkout: tip (default) and IVA follow the discounted subtotal. Untouched bill = the bill's own figures;
+	// mirrors Sales::register. A tip the cashier typed by hand is kept (_tipTouched).
+	var _tipTouched = false;
+
+	function refreshBillExtras(){
+
+		if( !billPrefill ) return;
+
+		var sub = 0;
+		$('#sales-list tr').each(function(){
+			var r = $(this);
+			var s = (numeral(r.find('.p-price').val()).value() || 0) * (numeral(r.find('.p-quantity').val()).value() || 0);
+			var d = _manualDiscountMode ? Math.min(100, Math.max(0, numeral(r.find('.p-discount').val()).value() || 0)) : 0;
+			if( d ) s -= s * d / 100;
+			sub += Math.round(s * 100) / 100;
+		});
+		sub = Math.round(sub * 100) / 100;
+
+		var iva = billPrefill.iva, tipDef = billPrefill.tip;
+		if( Math.abs(sub - billPrefill.subtotal) >= 0.005 ){
+			var k = billPrefill.subtotal > 0 ? sub / billPrefill.subtotal : 0;
+			iva = Math.round(billPrefill.iva * k * 100) / 100;
+			tipDef = Math.round(billPrefill.tip * k * 100) / 100;
+		}
+
+		if( !_tipTouched ) $('#tip_amount').val(Number(tipDef).toFixed(2));
+
+		var tip = Math.max(0, numeral($('#tip_amount').val()).value() || 0); // typed in C$
+		system.extra_cordobas = tip + iva;
+		$('#iva-cordobas').text(numeral(iva).format('0,0.00'));
+	}
+
 	function updateTotal( row ){
+
+		refreshBillExtras();
 
 		// Manual-discount mode: skip the whole golden-rule computation below (category/VIP/birthday
 		// competition, coupon-vs-discount neutralization) entirely. Each row's discount is whatever the
@@ -1110,12 +1157,12 @@
 
 				if( discount ) subtotal_dollar -= subtotal_dollar * discount / 100;
 
-				var subtotal_cordobas = subtotal_dollar * dollarSellRate;
+				var subtotal_cordobas = Math.round(subtotal_dollar * 100) / 100; // price is C$ (subtotal_dollar holds C$, name kept); rounded per line like the server
 
-				r.find('.subtotal-dollar').html( numeral(subtotal_dollar).format('0,0.00') );
+				r.find('.subtotal-dollar').html( numeral(subtotal_cordobas / dollarSellRate).format('0,0.00') );
 				r.find('.subtotal-cordobas').html( numeral(subtotal_cordobas).format('0,0.00') );
 
-				total_dollar += subtotal_dollar;
+				total_dollar += subtotal_cordobas / dollarSellRate;
 				total_cordobas += subtotal_cordobas;
 
 				if( r.hasClass('p-service') ) total_services += subtotal_cordobas;
@@ -1133,7 +1180,7 @@
 				system.loyalty_discount_cordobas = system.total_services * claimedTier.rate / 100;
 			}
 
-			system.total_invoice = Math.max( total_cordobas - system.deposit_credit_cordobas - system.loyalty_discount_cordobas, 0 );
+			system.total_invoice = Math.max( total_cordobas + system.extra_cordobas - system.loyalty_discount_cordobas, 0 );
 
 			updateDueAmount();
 			return;
@@ -1162,7 +1209,7 @@
 
 				categoryRate = r.data('category-discount-rate') || 0;
 				birthdayEligible = _selectedClientBirthday && !!r.data('birthday-eligible');
-				undiscountedCordobas = subtotal_dollar * dollarSellRate;
+				undiscountedCordobas = subtotal_dollar;
 
 				if( categoryRate > categoryRepresentative ) categoryRepresentative = categoryRate;
 				servicesTotalUndiscounted += undiscountedCordobas;
@@ -1277,12 +1324,12 @@
 				subtotal_dollar = subtotal_dollar - ( subtotal_dollar * discount / 100 );
 			}
 
-			var subtotal_cordobas = subtotal_dollar * dollarSellRate;
+			var subtotal_cordobas = Math.round(subtotal_dollar * 100) / 100; // price is C$ (subtotal_dollar holds C$, name kept); rounded per line like the server
 
-			r.find('.subtotal-dollar').html( numeral(subtotal_dollar).format('0,0.00') );
+			r.find('.subtotal-dollar').html( numeral(subtotal_cordobas / dollarSellRate).format('0,0.00') );
 			r.find('.subtotal-cordobas').html( numeral(subtotal_cordobas).format('0,0.00') );
 
-			total_dollar += subtotal_dollar;
+			total_dollar += subtotal_cordobas / dollarSellRate;
 			total_cordobas += subtotal_cordobas;
 
 			if( r.hasClass('p-service') ) total_services += subtotal_cordobas;
@@ -1302,7 +1349,7 @@
 			system.loyalty_discount_cordobas = system.total_services * claimedTier.rate / 100;
 		}
 
-		system.total_invoice = Math.max( total_cordobas - system.deposit_credit_cordobas - system.loyalty_discount_cordobas - birthdayWriteoffApplied, 0 );
+		system.total_invoice = Math.max( total_cordobas + system.extra_cordobas - system.loyalty_discount_cordobas - birthdayWriteoffApplied, 0 );
 
 		updateDueAmount();
 	}
@@ -1359,43 +1406,37 @@
 
 	$('#form').parsley();
 
-	// Continuation of an appointment's booking deposit: prefill the client + its current-priced
-	// services (reusing the same row-building path as the product picker), then credit the frozen
-	// deposit against the invoice total before anything else runs.
-	if( appointmentPrefill ){
+	// Bill checkout (?bill=ID): lines come from the floating bill and are locked; tip is editable, IVA fixed;
+	// tip + IVA are added to the invoice total through system.extra_cordobas and the normal payment engine does the rest.
+	if( billPrefill ){
 
-		$('#id_appointment').val(appointmentPrefill.id_appointment);
+		$('#id_bill').val(billPrefill.id_bill);
+		$('#form').addClass('bill-mode');
+		$('.bill-extra').show();
+		$('#barcode-group').hide();
+		$('h4.section-title').text('Cobrar · ' + billPrefill.title);
 
-		if( appointmentPrefill.client ){
-			var c = appointmentPrefill.client;
-			$('#client_name').val(c.name_client+' '+c.surname_client);
-			$('#id_client').val(c.id_client);
-			$('#cedula_cliente').val(c.id_card_client || '')
-				.prop('disabled', true)
-				.attr('title', 'Cliente de la reserva — no se puede modificar');
-			fetchLoyaltyBalance(c.id_client);
-
-			_selectedClientVip = (c.is_vip_client == 1 || c.is_vip_client == '1');
-			_selectedClientBirthday = (c.is_birthday_today == 1 || c.is_birthday_today == '1');
+		if( billPrefill.id_employee ){
+			// option values are zero-padded ('001'), so match numerically
+			$('#id_employee option').each(function(){
+				if( parseInt($(this).val(), 10) === billPrefill.id_employee ){ $('#id_employee').val($(this).val()); }
+			});
 		}
 
-		$.each(appointmentPrefill.products || [], function(i, p){
-			addProductRow(p);
+		$.each(billPrefill.products || [], function(i, p){
+			var row = addProductRow(p);
+			if( row ){
+				row.find('.p-quantity').val(p.quantity).prop('readonly', true).addClass('readonly');
+				row.find('.btn-remove').remove();
+			}
 		});
 
-		system.deposit_credit_cordobas = appointmentPrefill.deposit_credit_cordobas || 0;
-
-		var currentTotalCordobas = numeral($('#total-cordobas').html()).value();
-		system.total_invoice = Math.max(currentTotalCordobas - system.deposit_credit_cordobas - system.loyalty_discount_cordobas - system.birthday_ceiling_writeoff_cordobas, 0);
-
-		if( system.total_invoice <= 0 ){
-
-			// the deposit alone already covers (or exceeds) the invoice total; no payment row required by default
-			$('#payment-blocks').empty();
-			system.payments = {};
+		function setBillExtras(){
+			updateTotal($('#sales-list tr').first()); // updateTotal() refreshes tip/IVA first (refreshBillExtras)
 		}
 
-		updateDueAmount();
+		$('#tip_amount').val(Number(billPrefill.tip).toFixed(2)).on('input', function(){ _tipTouched = true; setBillExtras(); });
+		setBillExtras();
 	}
 
 	$('#btn-submit').on('click',function(e){
@@ -1405,24 +1446,13 @@
 		if( !$('#form').parsley().validate() )
 			return false;
 
-		if( !$('#id_client').val() ){
-
-			new PNotify({
-		            title: 'Notificación',
-		            text: 'Debe seleccionar un cliente',
-		            type : 'error',
-		            styling : 'bootstrap3',
-		            delay : 2800
-		        });
-
-		        return false;
-		}
+		// client is optional: the server falls back to the default 'Consumidor Final' client
 
 		if( !$('#id_employee').val() ){
 
 			new PNotify({
 		            title: 'Notificación',
-		            text: 'Debe seleccionar un vendedor',
+		            text: 'Debe seleccionar un mesero',
 		            type : 'error',
 		            styling : 'bootstrap3',
 		            delay : 2800
@@ -1468,7 +1498,7 @@
 				if( !system.coupon_allowed ){
 					couponError = _manualDiscountMode
 						? 'No se puede usar cupón cuando el descuento es manual'
-						: 'El descuento de los servicios es mayor o igual al monto del cupón; no se puede usar el cupón';
+						: 'El descuento de los platillos es mayor o igual al monto del cupón; no se puede usar el cupón';
 					return false;
 				}
 
@@ -1492,12 +1522,12 @@
 				seenCoupons[code] = true;
 
 				if( couponRemaining <= 0.01 ){
-					couponError = 'Los cupones solo se pueden aplicar sobre servicios, y esta factura no tiene servicios';
+					couponError = 'Los cupones solo se pueden aplicar sobre platillos, y esta factura no tiene platillos';
 					return false;
 				}
 
 				if( amount - couponRemaining > 0.01 ){
-					couponError = 'El cupón "' + code + '" excede el total disponible de servicios en la factura (disponible: C$' + numeral(couponRemaining).format('0,0.00') + ')';
+					couponError = 'El cupón "' + code + '" excede el total disponible de platillos en la factura (disponible: C$' + numeral(couponRemaining).format('0,0.00') + ')';
 					return false;
 				}
 				couponRemaining -= amount;
@@ -1672,7 +1702,19 @@
 		        	$('input[name="tk"]').val(data.tk);
 		        }
 
+		        if( data.reload ){
+		        	// stale form token: the real state (maybe already charged) is on the reloaded page
+		        	setTimeout(function(){ window.location.reload(); }, 2500);
+		        	return;
+		        }
+
 		        if( data.type == 'success' ){
+
+		        	if( billPrefill ){
+		        		// the bill is paid: go back to the floor plan (the button stays disabled so it can't be sent twice)
+		        		setTimeout(function(){ window.location.href = '<?php echo base_url('floor'); ?>'; }, 2500);
+		        		return;
+		        	}
 
 		        	$('#barcode').val('');
 		        	$('#cedula_cliente').val('');
@@ -1683,9 +1725,7 @@
 		        	$('#total-cordobas').html('');
 		        	$('#total-dollar').html('');
 
-		        	$('#id_appointment').val('');
-		        	system.deposit_credit_cordobas = 0;
-		        	$('#deposit-applied-badge').hide().text('');
+		        	system.extra_cordobas = 0;
 
 		        	system.loyalty_discount_cordobas = 0;
 		        	$('#claim_loyalty_tier').val(0);
@@ -1839,7 +1879,7 @@
 					$block.find('.payment-method-select').val('pos').trigger('change');
 					new PNotify({
 						title: 'Notificación',
-						text: 'El descuento de los servicios es mayor o igual al monto del cupón; no se puede usar el cupón',
+						text: 'El descuento de los platillos es mayor o igual al monto del cupón; no se puede usar el cupón',
 						type : 'error',
 						styling : 'bootstrap3',
 						delay : 4000
@@ -1854,7 +1894,7 @@
 				system._couponNeutralizeNotified = true;
 				new PNotify({
 					title: 'Notificación',
-					text: 'El cupón supera el valor del descuento de los servicios: se aplicará el cupón en lugar del descuento',
+					text: 'El cupón supera el valor del descuento de los platillos: se aplicará el cupón en lugar del descuento',
 					type : 'info',
 					styling : 'bootstrap3',
 					delay : 4000
@@ -1869,18 +1909,23 @@
 		var paid = 0;
 		$.each(system.payments, function(idx, p){ paid += p.subtotal; });
 
-		var due = numeral(system.total_invoice - paid);
+		var dueRaw = system.total_invoice - paid;
+		var dueDollarRows = 0;
+		$('#payment-blocks .payment_container').each(function(){
+			if( $(this).find('.payment-method-select').val() !== 'cupon' && ( numeral( $(this).find('.dolar-input').val() || 0 ).value() > 0 ) )
+				dueDollarRows++;
+		});
+		// same tolerance the submit check uses: a sub-cent / dollar-rounding leftover is "paid", not "Pendiente C$0.00"
+		if( Math.abs(dueRaw) <= paymentSufficiencyTolerance(dueDollarRows, dollarSellRate) )
+			dueRaw = 0;
+		var due = numeral(dueRaw);
 		var $badge = $('#payment-due-badge');
 		var $overpaymentBadge = $('#payment-overpayment-badge');
-		var $depositBadge = $('#deposit-applied-badge');
 		var $loyaltyBadge = $('#loyalty-applied-badge');
 		var $birthdayCeilingBadge = $('#birthday-ceiling-applied-badge');
 
-		if( system.deposit_credit_cordobas > 0 ){
-			$depositBadge.text('Depósito aplicado: C$' + numeral(system.deposit_credit_cordobas).format('0,0.00')).show();
-		}else{
-			$depositBadge.hide().text('');
-		}
+		$('#grand-cordobas').text( numeral(system.total_invoice).format('0,0.00') );
+		$('#grand-dollar').text( numeral(system.total_invoice / dollarSellRate).format('0,0.00') );
 
 		if( system.loyalty_discount_cordobas > 0 ){
 			$loyaltyBadge.text('Descuento por puntos aplicado: C$' + numeral(system.loyalty_discount_cordobas).format('0,0.00')).show();

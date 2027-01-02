@@ -7,22 +7,39 @@ class Cash_mdl extends CI_Model{
 		parent::__construct();
 	}
 
-	public function getDayCash(){
-
-		return $this->db->query('select * from cash where date(open_date_time) = date(CURRENT_TIMESTAMP)')->row();
-	} 
-
+	// A session lives from open_date_time until it is closed, whatever the calendar day
+	// (opened 7:00 day 1, closed 2:00 day 2). Only one can be open at a time.
 	public function getOpenedCash(){
 
-		return $this->db->query('select * from cash where date(open_date_time) = date(CURRENT_TIMESTAMP) and close_date_time IS NULL')->row();
+		return $this->db->query('select * from cash where close_date_time IS NULL order by id_cash desc limit 1')->row();
+	}
+
+	// Sales/outcomes of a session = those dated inside [open_date_time, close_date_time or now]
+	private function windowSql( $col, $cash ){
+
+		$start = $this->db->escape($cash->open_date_time);
+		// closed session: end is EXCLUSIVE, so a sale stamped in the very second of closing/reopening
+		// belongs to the next session only (never counted twice)
+		$endCond = $cash->close_date_time ? "{$col} < ".$this->db->escape($cash->close_date_time) : "{$col} <= NOW()";
+
+		return "({$col} >= {$start} AND {$endCond})";
+	}
+
+	public function windowOutcomesTotal( $cash ){
+
+		$row = $this->db->query('select sum(quantity) t from outcomes where '.$this->windowSql('date_time', $cash))->row();
+		return $row ? floatval($row->t) : 0;
 	}
 
 	public function getCashMovements( $cash = NULL ){
 
 		if( !$cash )
-			$date = 'CURRENT_TIMESTAMP';
+			$current = $this->getOpenedCash();
 		else
-			$date = '"'.$cash->open_date_time.'"';
+			$current = $cash;
+
+		if( !$current )
+			return FALSE;
 
 		$data['sales_cash_num'] = 0;
 		$data['sales_pos_num'] = 0;
@@ -36,12 +53,13 @@ class Cash_mdl extends CI_Model{
 		$data['sales_total_change_rounding'] = 0;
 		$data['sales_num_total'] = 0;
 
+		$win_s = $this->windowSql('s.date_time', $current);
 		$query = "SELECT 
 		spay.payment_method,
 		COUNT(spay.payment_method) frequency
 		FROM `sale_payments` spay 
 		INNER JOIN sales s on s.id_sale=spay.id_sale
-		WHERE date(s.date_time) = date({$date})
+		WHERE {$win_s}
 		GROUP BY spay.payment_method;";
 
 		$numSales = $this->db->query( $query )->result();
@@ -49,18 +67,10 @@ class Cash_mdl extends CI_Model{
 			$data['sales_'. $pay->payment_method .'_num'] += $pay->frequency;
 		}
 
-		if( !$cash )
-			$current = $this->getOpenedCash();
-		else
-			$current = $cash;
-
-		if( !$current )
-			return FALSE;
-
 		$data['current'] = $current;
 
 		//sales
-		$sales = $this->db->query( 'select * from sales S where date(date_time) = date('.$date.')' )->result();
+		$sales = $this->db->query( 'select * from sales S where '.$this->windowSql('date_time', $current) )->result();
 
 		if( $sales ){
 
@@ -85,17 +95,20 @@ class Cash_mdl extends CI_Model{
 					if( $sp->discount )
 						$subtotal -= $subtotal * $sp->discount / 100;
 
-					$sale_total += $subtotal;
+					$sale_total += round($subtotal, 2);
 				}
 
-				$s->sale_total = $sale_total;
+				// tip and IVA are charged on top of the lines (all C$), so the real invoice total includes them
+				$sale_total += floatval($s->tip ?? 0) + floatval($s->iva ?? 0);
+
+				$s->sale_total = round($sale_total, 2); // C$
 
 				$sql = "SELECT SPA.* FROM sale_payments SPA WHERE id_sale=";
 				$sql .= "'" . $s->id_sale . "'";
 
 				$sales_payment = $this->db->query($sql)->result();
 
-				$_sale_total = $sale_total * $s->dollar_ex_sell; //C$
+				$_sale_total = round($sale_total, 2); // C$ (prices are stored in C$)
 
 				$cash_cordoba = 0;
 				$cash_dolar = 0;
@@ -187,32 +200,12 @@ class Cash_mdl extends CI_Model{
 
 		$data['sales'] = $sales;
 
-		//cancelled appointments' forfeited deposits (no-refund policy; never became a sale)
-		$exchange = $this->db->get('dollar_exchange')->row();
-
-		$data['cancelled_deposits'] = $this->db->query(
-			'select a.id_appointment, a.cancelled_at, c.name_client, c.surname_client,
-			        ap.account, ba.name_account, ap.cordoba, ap.dolar
-			 from appointments a
-			 inner join appointment_payments ap on ap.id_appointment = a.id_appointment
-			 inner join clients c on c.id_client = a.id_client
-			 left join bank_account ba on ba.id_account = ap.account
-			 where a.active = 0
-			 and date(a.cancelled_at) = date('.$date.')'
-		)->result();
-
+		// salon-era appointment deposits no longer exist; keys kept so cash views/close keep working
+		$data['cancelled_deposits'] = array();
 		$data['cancelled_deposits_total'] = 0;
 
-		foreach( $data['cancelled_deposits'] as $cd ){
-
-			$total_cor = floatval($cd->cordoba) + ( floatval($cd->dolar) * $exchange->sell_price );
-			$cd->total_cordobas = $total_cor;
-
-			$data['cancelled_deposits_total'] += $total_cor;
-		}
-
 		//outcomes
-		$data['outcomes'] = $this->db->query('select O.*,A.name from outcomes O inner join admins A on O.id_admin = A.id_admin where date(O.date_time) = date('.$date.')')->result();
+		$data['outcomes'] = $this->db->query('select O.*,A.name from outcomes O inner join admins A on O.id_admin = A.id_admin where '.$this->windowSql('O.date_time', $current))->result();
 
 		$outcomes_total = 0;
 
@@ -226,23 +219,61 @@ class Cash_mdl extends CI_Model{
 
 	public function save_open( $data ){
 
-		// a second concurrent "abrir caja" for the same day is rejected by the uniq_open_date
-		// constraint; on this PHP/PDO version (default PDO::ERRMODE_EXCEPTION since PHP 8.1) that
-		// surfaces as a normal catchable PDOException, which Cash::open()'s existing
-		// catch (\Throwable $th) around this call already handles
+		// only one open session at a time; the named lock serializes concurrent "abrir caja"
+		// (the old UNIQUE open_date index no longer exists)
+		$lock = $this->db->query('select GET_LOCK("cash_open", 5) l')->row('l');
+		if( !$lock ){ throw new Exception('cash open lock busy'); }
+
+		try{
+			if( $this->getOpenedCash() ){ throw new Exception('cash already open'); }
+			$this->doOpen($data);
+		}finally{
+			$this->db->query('select RELEASE_LOCK("cash_open")');
+		}
+	}
+
+	private function doOpen( $data ){
+
+		$this->db->trans_start();
 		$this->db->insert( 'cash', $data );
+		$id = (int) $this->db->insert_id();
+		$this->audit->log('cash.open', 'cash', $id, array(
+			'summary' => 'Caja abierta: C$'.$data['open_quantity'].' y $'.$data['open_quantity_dollar'],
+			'after' => array('open_quantity' => $data['open_quantity'], 'open_quantity_dollar' => $data['open_quantity_dollar'])
+		));
+		$this->db->trans_complete();
+
+		if( $this->db->trans_status() === FALSE ){ throw new Exception('cash open failed'); }
 	}
 
 	public function save_outcome( $data ){
 
+		$this->db->trans_start();
 		$this->db->insert('outcomes',$data);
+		$id = (int) $this->db->insert_id();
+		$this->audit->log('outcome.create', 'outcome', $id, array(
+			'summary' => 'Egreso C$'.$data['quantity'].': '.mb_substr((string) $data['description'], 0, 120, 'UTF-8'),
+			'after' => array('quantity' => $data['quantity'], 'description' => $data['description'])
+		));
+		$this->db->trans_complete();
+
+		if( $this->db->trans_status() === FALSE ){ throw new Exception('outcome failed'); }
 	}
 
 	public function save_close( $data ){
 
-		$cash = $this->getOpenedCash();
-
+		$this->db->trans_start();
+		$cash = $this->db->query('select * from cash where close_date_time IS NULL order by id_cash desc limit 1 for update')->row();
+		if( !$cash ){ $this->db->trans_complete(); throw new Exception('no open cash'); }
 		$this->db->update('cash',$data,array( 'id_cash' => $cash->id_cash ));
+		$this->audit->log('cash.close', 'cash', $cash->id_cash, array(
+			'summary' => 'Caja cerrada. Contado: C$'.$data['close_user_quantity_cordobas'].' y $'.$data['close_user_quantity_dollar'],
+			'before' => array('open_quantity' => $cash->open_quantity, 'open_quantity_dollar' => $cash->open_quantity_dollar),
+			'after' => $data
+		));
+		$this->db->trans_complete();
+
+		if( $this->db->trans_status() === FALSE ){ throw new Exception('cash close failed'); }
 	}
 
 	public function getCash($id_cash){

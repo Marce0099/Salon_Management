@@ -60,7 +60,12 @@ $autoload['packages'] = array();
 |	$autoload['libraries'] = array('user_agent' => 'ua');
 */
 
-$autoload['libraries'] = array('database','session','form_validation');
+$autoload['libraries'] = array('database','session','form_validation','audit');
+
+// the print agent API is called by a program, not a browser: no session (it would create a ci_sessions row per poll) and no audit
+if( isset($_SERVER['REQUEST_URI']) && stripos($_SERVER['REQUEST_URI'], '/print_agent/') !== FALSE ){
+	$autoload['libraries'] = array('database');
+}
 
 
 /*
@@ -88,7 +93,7 @@ $autoload['drivers'] = array();
 |	$autoload['helper'] = array('url', 'file');
 */
 
-$autoload['helper'] = array('url','data','misc','date','cash');
+$autoload['helper'] = array('url','data','misc','date','cash','money');
 
 
 /*
